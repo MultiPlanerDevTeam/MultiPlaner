@@ -3,7 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Notifications;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Users;
+using MultiPlanerSharedModels.Contracts.Notifications;
+using MultiPlanerSharedModels.Contracts.Realtime;
 using MultiPlanerSharedModels.Contracts.Rooms;
 
 namespace MultiPlanerAPI.Modules.Rooms;
@@ -16,7 +20,9 @@ public sealed class InvitationService(
     TimeProvider clock,
     InvitationLinkBuilder links,
     RoomAccessService access,
-    IDataProtectionProvider dataProtection)
+    IDataProtectionProvider dataProtection,
+    IRealtimeBroadcaster realtime,
+    INotificationPublisher notifications)
 {
     private readonly IDataProtector protector = InvitationTokens.CreateProtector(dataProtection);
 
@@ -57,6 +63,16 @@ public sealed class InvitationService(
         {
             await guests.SignInAsync(sessionId, ct);
         }
+
+        await realtime.NotifyRoomChangedAsync(room.Id, RealtimeEntityTypes.Member, "joined", null, null, ct);
+        await notifications.PublishToRoomAsync(new RoomNotificationRequest(
+            room.Id,
+            NotificationCategory.Membership,
+            $"New member in {room.Name}",
+            $"{displayName} joined \"{room.Name}\".",
+            ActionUrl: $"/calendar/{room.Id}",
+            ExcludeUserId: userId,
+            RoomName: room.Name), ct);
 
         return response;
     }

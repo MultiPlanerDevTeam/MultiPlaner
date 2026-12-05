@@ -15,6 +15,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Notifications;
 using MultiPlanerAPI.Modules.Users;
 using MultiPlanerSharedModels.Contracts.Auth;
 using Testcontainers.MsSql;
@@ -162,6 +163,7 @@ internal sealed class TestCookieHandler : DelegatingHandler
 public sealed class ApiFactory(string connectionString) : WebApplicationFactory<Program>
 {
     public RecordingResetEmailSender ResetEmails { get; } = new();
+    public RecordingEmailSender SentEmails { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -172,6 +174,7 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
                 ["ConnectionStrings:DefaultConnection"] = connectionString,
                 ["Database:MigrateOnStartup"] = "false",
                 ["RoomArchival:Enabled"] = "false",
+                ["Notifications:RemindersEnabled"] = "false",
                 ["Cors:AllowedOrigins:0"] = "https://client.example",
                 ["Invitations:PublicWebBaseUrl"] = "https://client.example",
                 ["PasswordReset:PublicWebBaseUrl"] = "https://client.example"
@@ -182,6 +185,8 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
         {
             services.RemoveAll<IPasswordResetEmailSender>();
             services.AddSingleton<IPasswordResetEmailSender>(ResetEmails);
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(SentEmails);
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options =>
@@ -199,6 +204,18 @@ public sealed class RecordingResetEmailSender : IPasswordResetEmailSender
     public Task SendAsync(string recipient, string resetUrl, CancellationToken cancellationToken)
     {
         messages.Enqueue((recipient, resetUrl));
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class RecordingEmailSender : IEmailSender
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<EmailMessage> messages = new();
+    public EmailMessage[] Messages => messages.ToArray();
+
+    public Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
+    {
+        messages.Enqueue(message);
         return Task.CompletedTask;
     }
 }

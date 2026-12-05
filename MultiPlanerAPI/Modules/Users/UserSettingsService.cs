@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Rooms;
+using MultiPlanerSharedModels.Contracts.Realtime;
 using MultiPlanerSharedModels.Contracts.Users;
 
 namespace MultiPlanerAPI.Modules.Users;
@@ -10,7 +12,8 @@ namespace MultiPlanerAPI.Modules.Users;
 public sealed class UserSettingsService(
     AppDbContext db,
     RoomMutationService mutations,
-    CurrentActor actor)
+    CurrentActor actor,
+    IRealtimeBroadcaster realtime)
 {
     private static SavedThemeResponse BuiltIn(int id)
     {
@@ -108,16 +111,22 @@ public sealed class UserSettingsService(
             active.Palette = chosen.Palette with { };
             await context.SaveChangesAsync(ct);
             return new ThemeResponse(active.Palette, active.RowVersion, active.ActiveThemeId);
-        }, ct);
+        }, ct).ContinueWith(async t =>
+        {
+            var res = await t;
+            await realtime.NotifyUserSyncedAsync(actor.RequireUserId(), RealtimeUserSyncAreas.Theme, ct);
+            return res;
+        }, ct).Unwrap();
     }
 
-    public Task DeleteAsync(int themeId, byte[] version, CancellationToken ct)
+    public async Task DeleteAsync(int themeId, byte[] version, CancellationToken ct)
     {
-        return Mutate(async (context, userId) =>
+        var userId = actor.RequireUserId();
+        await Mutate(async (context, uid) =>
         {
-            var row = await Find(context, userId, themeId, ct);
+            var row = await Find(context, uid, themeId, ct);
             ApiException.RequireVersion(row.RowVersion, version, "Theme changed. Reload and retry.");
-            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == userId, ct);
+            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == uid, ct);
             if (active?.ActiveThemeId == themeId)
             {
                 active.ActiveThemeId = -1;
@@ -128,6 +137,7 @@ public sealed class UserSettingsService(
             await context.SaveChangesAsync(ct);
             return true;
         }, ct);
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Theme, ct);
     }
 
     private static async Task<SavedTheme> Find(AppDbContext context, int userId, int id, CancellationToken ct)

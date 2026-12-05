@@ -2,14 +2,17 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerSharedModels.Contracts.Events;
+using MultiPlanerSharedModels.Contracts.Realtime;
 
 namespace MultiPlanerAPI.Modules.Rooms;
 
 public sealed class EventTypeService(
     AppDbContext db,
     RoomAccessService access,
-    RoomMutationService mutations)
+    RoomMutationService mutations,
+    IRealtimeBroadcaster realtime)
 {
     private static readonly string[] DefaultTypeNames =
         ["Meeting", "Training", "Social", "Business trip", "Leave", "Shift"];
@@ -29,9 +32,9 @@ public sealed class EventTypeService(
             .ToArrayAsync(ct);
     }
 
-    public Task<EventTypeResponse> CreateAsync(int roomId, CreateEventTypeRequest request, CancellationToken ct)
+    public async Task<EventTypeResponse> CreateAsync(int roomId, CreateEventTypeRequest request, CancellationToken ct)
     {
-        return mutations.ExecuteAsManagerAsync(roomId, async (context, _, _) =>
+        var created = await mutations.ExecuteAsManagerAsync(roomId, async (context, _, _) =>
         {
             var name = await ValidateNameAsync(context, roomId, null, request.Name, ct);
             var type = new RoomEventType
@@ -43,11 +46,14 @@ public sealed class EventTypeService(
             await context.SaveChangesAsync(ct);
             return Map(type);
         }, ct);
+
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.EventType, "created", created.Id, null, ct);
+        return created;
     }
 
-    public Task<EventTypeResponse> UpdateAsync(int roomId, int id, UpdateEventTypeRequest request, CancellationToken ct)
+    public async Task<EventTypeResponse> UpdateAsync(int roomId, int id, UpdateEventTypeRequest request, CancellationToken ct)
     {
-        return mutations.ExecuteAsManagerAsync(roomId, async (context, _, _) =>
+        var updated = await mutations.ExecuteAsManagerAsync(roomId, async (context, _, _) =>
         {
             var type = await context.RoomEventTypes.SingleOrDefaultAsync(t => t.RoomId == roomId && t.Id == id, ct)
                        ?? throw new ApiException(404, "event_type_not_found", "Event type not found.");
@@ -73,6 +79,9 @@ public sealed class EventTypeService(
             await context.SaveChangesAsync(ct);
             return Map(type);
         }, ct);
+
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.EventType, "updated", updated.Id, null, ct);
+        return updated;
     }
 
     private static async Task<string> ValidateNameAsync(AppDbContext context, int roomId, int? id, string value,

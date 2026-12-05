@@ -1,3 +1,11 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using MultiPlanerSharedModels.Contracts.Realtime
+@using MultiPlanerSharedUI.Components.Notifications
+@inject RealtimeService Realtime
+@inject NotificationClientService Notifications
+@inject ApiAuthStateProvider AuthStateProvider
+@implements IDisposable
+
 <MultiPlanerSharedUI.Components.User.ThemeLoader/>
 <div class="app-layout">
     <header class="mobile-nav-bar">
@@ -18,7 +26,7 @@
                 @ref="_closeButton" @onclick="CloseMenu">×
         </button>
         @if (IsAuthenticated) {
-            <NavMenu OnNavigate="CloseMenu" OnOpenSettings="OpenSettings"/>
+            <NavMenu OnNavigate="CloseMenu" OnOpenSettings="OpenSettings" OnOpenNotifications="OpenNotifications"/>
         }
         else {
             <NavMenuNotLoggedIn OnNavigate="CloseMenu"/>
@@ -31,13 +39,55 @@
 </div>
 
 <MultiPlanerSharedUI.Components.User.UserSettingsPopup IsVisible="_settingsOpen" OnClose="() => _settingsOpen = false"/>
+<NotificationCenterPopup IsVisible="_notificationsOpen" OnClose="() => _notificationsOpen = false"/>
 
 @code {
     private bool _settingsOpen;
+    private bool _notificationsOpen;
+    private bool _realtimeStarted;
+
+    protected override void OnInitialized() {
+        Realtime.OnUserSynced += HandleUserSynced;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (firstRender && IsAuthenticated && !_realtimeStarted) {
+            _realtimeStarted = true;
+            await Realtime.EnsureConnectedAsync();
+            try {
+                var state = await AuthStateProvider.GetAuthenticationStateAsync();
+                if (state.User.HasClaim("kind", "user")) {
+                    await Notifications.RefreshAsync(1, 20);
+                }
+            }
+            catch {
+                // Ignore transient errors on initial load.
+            }
+        }
+
+        if (_focusCloseButton && _menuOpen) {
+            _focusCloseButton = false;
+            await _closeButton.FocusAsync();
+        }
+    }
+
+    private void HandleUserSynced(UserSyncEvent ev) {
+        if (ev.Area == RealtimeUserSyncAreas.Profile) {
+            _ = InvokeAsync(async () => {
+                await AuthStateProvider.RefreshAuthStateAsync();
+                StateHasChanged();
+            });
+        }
+    }
 
     private async Task OpenSettings() {
         await CloseMenu();
         _settingsOpen = true;
+    }
+
+    private async Task OpenNotifications() {
+        await CloseMenu();
+        _notificationsOpen = true;
     }
 
     [Parameter] public bool IsAuthenticated { get; set; }
@@ -63,11 +113,8 @@
         if (args.Key == "Escape") await CloseMenu();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender) {
-        if (_focusCloseButton && _menuOpen) {
-            _focusCloseButton = false;
-            await _closeButton.FocusAsync();
-        }
+    public void Dispose() {
+        Realtime.OnUserSynced -= HandleUserSynced;
     }
 
 }

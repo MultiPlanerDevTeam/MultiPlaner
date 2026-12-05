@@ -24,6 +24,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, TimePro
     public DbSet<PollVote> PollVotes => Set<PollVote>();
     public DbSet<RoomVisit> RoomVisits => Set<RoomVisit>();
     public DbSet<EventOccurrenceException> EventOccurrenceExceptions => Set<EventOccurrenceException>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<UserNotificationPreference> UserNotificationPreferences => Set<UserNotificationPreference>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<SentEventReminder> SentEventReminders => Set<SentEventReminder>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

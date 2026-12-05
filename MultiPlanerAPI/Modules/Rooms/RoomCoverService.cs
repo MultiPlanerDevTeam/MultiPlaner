@@ -1,9 +1,13 @@
+using MultiPlanerAPI.Modules.Realtime;
+using MultiPlanerSharedModels.Contracts.Realtime;
+
 namespace MultiPlanerAPI.Modules.Rooms;
 
 public sealed class RoomCoverService(
     RoomAccessService access,
     RoomCoverStorage storage,
-    RoomMutationService mutations)
+    RoomMutationService mutations,
+    IRealtimeBroadcaster realtime)
 {
     private const long MaximumBytes = 10 * 1024 * 1024;
 
@@ -22,11 +26,13 @@ public sealed class RoomCoverService(
         await storage.SaveValidatedImageAsync(
             file, MaximumBytes, "Cover must be 1–10 MB.", "Unsupported image format.",
             (key, contentType, token) => ReplaceAsync(roomId, key, contentType, token), ct);
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Room, "coverUpdated", roomId, null, ct);
     }
 
     public async Task DeleteAsync(int roomId, CancellationToken ct)
     {
         storage.Delete(await ReplaceAsync(roomId, null, null, ct));
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Room, "coverDeleted", roomId, null, ct);
     }
 
     private Task<string?> ReplaceAsync(int roomId, string? key, string? contentType, CancellationToken ct)

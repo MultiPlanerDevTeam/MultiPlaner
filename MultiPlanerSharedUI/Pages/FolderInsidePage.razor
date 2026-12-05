@@ -1,9 +1,12 @@
 ﻿@page "/FolderInsidePage/{FolderId:int}"
 @using System.Net.Http.Json
+@using MultiPlanerSharedModels.Contracts.Realtime
 @using MultiPlanerSharedModels.Contracts.Rooms
 @using MultiPlanerSharedUI.Components.Rooms
 @inject HttpClient Http
 @inject NavigationManager Nav
+@inject RealtimeService Realtime
+@implements IDisposable
 @layout MainLayout
 @attribute [Authorize]
 
@@ -11,7 +14,7 @@
     <div class="folder-name">@_folderName</div>
     <div class="rooms-folders-container container-inside">
         <button type="button" class="btn-main btn-cancel" @onclick="GoBack">← Back</button>
-        <Rooms @key="FolderId" FolderId="FolderId"/>
+        <Rooms @ref="_rooms" @key="FolderId" FolderId="FolderId"/>
     </div>
 </div>
 
@@ -19,8 +22,18 @@
     [Parameter] public int FolderId { get; set; }
 
     private string? _folderName;
+    private Rooms? _rooms;
+
+    protected override void OnInitialized() {
+        Realtime.OnRoomChanged += HandleRealtimeRoomChanged;
+        Realtime.OnUserSynced += HandleRealtimeUserSynced;
+    }
 
     protected override async Task OnParametersSetAsync() {
+        await LoadFolderNameAsync();
+    }
+
+    private async Task LoadFolderNameAsync() {
         try {
             var folders = await Http.GetFromJsonAsync<List<UserFolderResponse>>("api/me/folders");
             _folderName = folders?.FirstOrDefault(f => f.Id == FolderId)?.Name;
@@ -30,8 +43,31 @@
         }
     }
 
+    private void HandleRealtimeRoomChanged(RoomChangeEvent ev) {
+        if (ev.EntityType is RealtimeEntityTypes.Room or RealtimeEntityTypes.Member) {
+            _ = InvokeAsync(async () => {
+                if (_rooms is not null) await _rooms.LoadRoomsAsync(silent: true);
+            });
+        }
+    }
+
+    private void HandleRealtimeUserSynced(UserSyncEvent ev) {
+        if (ev.Area == RealtimeUserSyncAreas.Folders) {
+            _ = InvokeAsync(async () => {
+                await LoadFolderNameAsync();
+                if (_rooms is not null) await _rooms.LoadRoomsAsync(silent: true);
+                StateHasChanged();
+            });
+        }
+    }
+
     private async Task GoBack() {
         Nav.NavigateTo("/Rooms");
+    }
+
+    public void Dispose() {
+        Realtime.OnRoomChanged -= HandleRealtimeRoomChanged;
+        Realtime.OnUserSynced -= HandleRealtimeUserSynced;
     }
 
 }

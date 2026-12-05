@@ -1,7 +1,9 @@
 @inject AuthenticationStateProvider Auth
 @inject ThemeService Theme
 @inject ApiClient Api
+@inject RealtimeService Realtime
 @using Microsoft.AspNetCore.Components.Authorization
+@using MultiPlanerSharedModels.Contracts.Realtime
 @using MultiPlanerSharedModels.Contracts.Users
 @implements IDisposable
 
@@ -12,7 +14,14 @@
     protected override async Task OnAfterRenderAsync(bool firstRender) {
         if (!firstRender) return;
         Auth.AuthenticationStateChanged += Changed;
+        Realtime.OnUserSynced += HandleUserSynced;
         await Load(Auth.GetAuthenticationStateAsync());
+    }
+
+    private void HandleUserSynced(UserSyncEvent ev) {
+        if (ev.Area == RealtimeUserSyncAreas.Theme) {
+            _ = InvokeAsync(() => Load(Auth.GetAuthenticationStateAsync()));
+        }
     }
 
     private void Changed(Task<AuthenticationState> state) {
@@ -36,6 +45,7 @@
     public void Dispose() {
         _disposed = true;
         Auth.AuthenticationStateChanged -= Changed;
+        Realtime.OnUserSynced -= HandleUserSynced;
     }
 
 }

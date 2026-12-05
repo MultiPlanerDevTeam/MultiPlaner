@@ -73,6 +73,9 @@
 .nav-text {
     opacity: 0;
     white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     transition: opacity 0.2s ease-in-out;
     pointer-events: none;
 }
@@ -166,10 +169,16 @@
     align-items: center;
     gap: 0.5rem;
     padding: 10px;
+    background: transparent;
+    border: none;
+    outline: none;
+    font-family: inherit;
+    box-sizing: border-box;
+    position: relative;
     color: var(--sidebar-text);
     border-radius: var(--border-radius);
     transition: 0.25s ease-in-out;
-    text-align: center;
+    text-align: left;
     text-decoration: none;
     font-size: var(--font-size-medium);
     letter-spacing: 2px;
@@ -184,6 +193,8 @@
 
 .nav-item-img {
     height: 20px;
+    width: 20px;
+    flex-shrink: 0;
     transition: 0.2s ease-in;
 }
 

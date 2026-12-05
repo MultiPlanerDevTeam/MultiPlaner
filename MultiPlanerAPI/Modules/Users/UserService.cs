@@ -7,7 +7,9 @@ using Microsoft.AspNetCore.WebUtilities;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerSharedModels.Contracts.Auth;
+using MultiPlanerSharedModels.Contracts.Realtime;
 using MultiPlanerSharedModels.Contracts.Users;
 
 namespace MultiPlanerAPI.Modules.Users;
@@ -23,6 +25,7 @@ public sealed class UserService(
     IPasswordResetEmailSender emailSender,
     IConfiguration configuration,
     TimeProvider clock,
+    IRealtimeBroadcaster realtime,
     ILogger<UserService> logger)
 {
     public async Task<SessionResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
@@ -217,6 +220,7 @@ public sealed class UserService(
         }
 
         EnsureSuccess(await users.UpdateAsync(user));
+        await realtime.NotifyUserSyncedAsync(user.Id, RealtimeUserSyncAreas.Profile, cancellationToken);
         return ToResponse(user);
     }
 

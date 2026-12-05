@@ -5,9 +5,11 @@
 @using System.Text.Json
 @using MultiPlanerSharedModels.Contracts.Common
 @using MultiPlanerSharedModels.Contracts.Events
+@using MultiPlanerSharedModels.Contracts.Realtime
 @using MultiPlanerSharedUI.Components.Events
 @inject ApiClient Api
 @inject NavigationManager Nav
+@inject RealtimeService Realtime
 
 <div class="my-events-page">
     <div class="my-events-toolbar">
@@ -125,7 +127,16 @@
     private int _roomId;
     private AdvancedSearchFilter? _adv;
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync() {
+        Realtime.OnRoomChanged += HandleRealtimeRoomChanged;
+        await LoadAsync();
+    }
+
+    private void HandleRealtimeRoomChanged(RoomChangeEvent ev) {
+        if (ev.EntityType is RealtimeEntityTypes.Event or RealtimeEntityTypes.Room) {
+            _ = InvokeAsync(() => LoadAsync(silent: true));
+        }
+    }
 
     private async Task LoadAsync(bool silent = false) {
         _cts?.Cancel();
@@ -252,6 +263,7 @@
 
     public void Dispose() {
         _cts?.Cancel();
+        Realtime.OnRoomChanged -= HandleRealtimeRoomChanged;
         _cts?.Dispose();
     }
 

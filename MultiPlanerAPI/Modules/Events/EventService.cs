@@ -2,10 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Notifications;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Rooms;
 using MultiPlanerAPI.Modules.Users;
 using MultiPlanerSharedModels.Contracts.Common;
 using MultiPlanerSharedModels.Contracts.Events;
+using MultiPlanerSharedModels.Contracts.Notifications;
+using MultiPlanerSharedModels.Contracts.Realtime;
 
 namespace MultiPlanerAPI.Modules.Events;
 
@@ -14,7 +18,9 @@ public sealed class EventService(
     CurrentActor actor,
     TimeProvider clock,
     RoomAccessService access,
-    RoomMutationService mutations)
+    RoomMutationService mutations,
+    IRealtimeBroadcaster realtime,
+    INotificationPublisher notifications)
 {
     private const int MaxSeriesPerRoom = 50;
     private const int MaxOccurrencesPerSeries = 400;
@@ -279,6 +285,18 @@ public sealed class EventService(
             return (new EventRow { Event = ev, Type = type, Room = room, Author = member, ViewerMemberId = member.Id },
                 validated);
         }, ct);
+
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Event, "created", row.Event.Id, row.Author.Id, ct);
+        await notifications.PublishToRoomAsync(new RoomNotificationRequest(
+            roomId,
+            NotificationCategory.Event,
+            $"New event: {row.Event.Title}",
+            $"{row.Author.DisplayName} created \"{row.Event.Title}\" in {row.Room.Name}.",
+            EntityId: row.Event.Id,
+            ActionUrl: $"/calendar/{roomId}",
+            ExcludeUserId: actor.UserId,
+            RoomName: row.Room.Name), ct);
+
         return Map(row, participants);
     }
 
@@ -353,6 +371,18 @@ public sealed class EventService(
             await context.SaveChangesAsync(ct);
             return await LoadRowForResponseAsync(context, room, member, ev, type, updatedParticipants, ct);
         }, ct);
+
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Event, "updated", row.Event.Id, row.ViewerMemberId, ct);
+        await notifications.PublishToRoomAsync(new RoomNotificationRequest(
+            roomId,
+            NotificationCategory.Event,
+            $"Event updated: {row.Event.Title}",
+            $"\"{row.Event.Title}\" was updated in {row.Room.Name}.",
+            EntityId: row.Event.Id,
+            ActionUrl: $"/calendar/{roomId}",
+            ExcludeUserId: actor.UserId,
+            RoomName: row.Room.Name), ct);
+
         return Map(row, participants);
     }
 
@@ -372,27 +402,55 @@ public sealed class EventService(
             await context.SaveChangesAsync(ct);
             return await LoadRowForResponseAsync(context, room, member, ev, null, null, ct);
         }, ct);
+
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Event,
+            request.IsPinned ? "pinned" : "unpinned", row.Event.Id, row.ViewerMemberId, ct);
+        if (request.IsPinned)
+        {
+            await notifications.PublishToRoomAsync(new RoomNotificationRequest(
+                roomId,
+                NotificationCategory.Event,
+                $"Event pinned: {row.Event.Title}",
+                $"\"{row.Event.Title}\" was pinned in {row.Room.Name}.",
+                EntityId: row.Event.Id,
+                ActionUrl: $"/calendar/{roomId}",
+                ExcludeUserId: actor.UserId,
+                RoomName: row.Room.Name), ct);
+        }
+
         return Map(row, participants);
     }
 
-    public Task DeleteAsync(int roomId, int eventId, EventVersionRequest request, CancellationToken ct)
+    public async Task DeleteAsync(int roomId, int eventId, EventVersionRequest request, CancellationToken ct)
     {
-        return mutations.ExecuteAsMemberAsync(roomId, async (context, room, member) =>
+        var (title, roomName, memberId) = await mutations.ExecuteAsMemberAsync(roomId, async (context, room, member) =>
         {
             var ev = await FindEventAsync(context, roomId, eventId, ct);
             RequireCanModify(member, room, ev.AuthorMemberId);
             RequireVersion(ev, request.RowVersion);
+            var evTitle = ev.Title;
             await context.EventParticipants.Where(p => p.EventId == eventId).ExecuteDeleteAsync(ct);
             context.CalendarEvents.Remove(ev);
             await context.SaveChangesAsync(ct);
-            return true;
+            return (evTitle, room.Name, member.Id);
         }, ct);
+
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Event, "deleted", eventId, memberId, ct);
+        await notifications.PublishToRoomAsync(new RoomNotificationRequest(
+            roomId,
+            NotificationCategory.Event,
+            $"Event deleted: {title}",
+            $"\"{title}\" was removed from {roomName}.",
+            EntityId: eventId,
+            ActionUrl: $"/calendar/{roomId}",
+            ExcludeUserId: actor.UserId,
+            RoomName: roomName), ct);
     }
 
-    public Task SkipOccurrenceAsync(int roomId, int eventId, DateOnly date, EventVersionRequest request,
+    public async Task SkipOccurrenceAsync(int roomId, int eventId, DateOnly date, EventVersionRequest request,
         CancellationToken ct)
     {
-        return mutations.ExecuteAsMemberAsync(roomId, async (context, room, member) =>
+        var memberId = await mutations.ExecuteAsMemberAsync(roomId, async (context, room, member) =>
         {
             var ev = await FindEventAsync(context, roomId, eventId, ct);
             RequireCanModify(member, room, ev.AuthorMemberId);
@@ -417,8 +475,10 @@ public sealed class EventService(
 
             context.Entry(ev).Property(x => x.UpdatedAtUtc).IsModified = true;
             await context.SaveChangesAsync(ct);
-            return true;
+            return member.Id;
         }, ct);
+
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Event, "occurrenceSkipped", eventId, memberId, ct);
     }
 
     private async Task ApplyRecurrenceAsync(

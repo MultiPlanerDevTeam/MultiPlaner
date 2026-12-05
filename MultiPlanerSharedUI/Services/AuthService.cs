@@ -41,4 +41,14 @@ public class AuthService(ApiAuthStateProvider state, ApiClient client)
         await ApiClient.EnsureSuccessAsync(res);
         state.NotifyAuthChanged();
     }
+
+    public async Task ForgotPasswordAsync(string email) {
+        using var res = await client.PostAsync("api/auth/forgot-password", new { email });
+        await ApiClient.EnsureSuccessAsync(res);
+    }
+
+    public async Task ResetPasswordAsync(string email, string token, string newPassword) {
+        using var res = await client.PostAsync("api/auth/reset-password", new { email, token, newPassword });
+        await ApiClient.EnsureSuccessAsync(res);
+    }
 }

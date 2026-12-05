@@ -248,12 +248,20 @@ public sealed class AccountTests(ApiFixture fixture)
             "/api/rooms/{roomId}/members/{memberId}", "/api/rooms/{roomId}/members/{memberId}/role",
             "/api/me/folders", "/api/me/folders/{folderId}",
             "/api/me/folders/{folderId}/rooms/{roomId}",
+            "/api/me/notifications", "/api/me/notifications/{id}", "/api/me/notifications/{id}/read",
+            "/api/me/notifications/preferences", "/api/me/notifications/read-all",
+            "/api/me/notifications/subscriptions", "/api/me/notifications/test",
+            "/api/me/notifications/vapid-public-key",
             "/api/rooms", "/api/rooms/{roomId}", "/api/rooms/{roomId}/archive",
             "/api/rooms/{roomId}/cover", "/api/rooms/{roomId}/invitations",
             "/api/rooms/{roomId}/events", "/api/rooms/{roomId}/events/{eventId}",
+            "/api/rooms/{roomId}/events/{eventId}/occurrences/{date}/skip",
             "/api/rooms/{roomId}/events/{eventId}/pin",
             "/api/rooms/{roomId}/invitations/current", "/api/rooms/{roomId}/invitations/{invitationId}",
-            "/api/rooms/{roomId}/members", "/api/rooms/{roomId}/members/me"
+            "/api/rooms/{roomId}/members", "/api/rooms/{roomId}/members/me",
+            "/api/rooms/{roomId}/polls", "/api/rooms/{roomId}/polls/{pollId}",
+            "/api/rooms/{roomId}/polls/{pollId}/close", "/api/rooms/{roomId}/polls/{pollId}/vote",
+            "/api/rooms/{roomId}/visit"
         }.Order(), paths);
     }
 

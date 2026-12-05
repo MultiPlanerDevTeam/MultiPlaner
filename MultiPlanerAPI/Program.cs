@@ -12,7 +12,9 @@ using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Modules.Rooms;
 using MultiPlanerAPI.Modules.Users;
 using MultiPlanerAPI.Modules.Events;
+using MultiPlanerAPI.Modules.Notifications;
 using MultiPlanerAPI.Modules.Polls;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerSharedModels.Contracts.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -159,6 +161,16 @@ builder.Services.AddScoped<UserFolderService>();
 builder.Services.AddSingleton<RoomCoverStorage>();
 builder.Services.AddScoped<RoomCoverService>();
 builder.Services.AddScoped<PollService>();
+builder.Services.AddSignalR();
+builder.Services.AddHttpClient("wns");
+builder.Services.AddSingleton<IEmailSender, MailKitEmailSender>();
+builder.Services.AddSingleton<IRealtimeBroadcaster, RealtimeBroadcaster>();
+builder.Services.AddSingleton<IPushChannel, WebPushChannel>();
+builder.Services.AddSingleton<IPushChannel, FcmPushChannel>();
+builder.Services.AddSingleton<IPushChannel, WnsPushChannel>();
+builder.Services.AddScoped<INotificationPublisher, NotificationDispatcher>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddHostedService<EventReminderWorker>();
 builder.Services.AddCors(options => options.AddPolicy("BrowserClient", policy => policy
     .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
     .AllowAnyMethod()
@@ -203,6 +215,7 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<MultiPlanerHub>("/hubs/multiplaner");
 app.Run();
 
 static X509Certificate2 LoadPrivateKeyCert(string path, string? password, List<X509Certificate2> tracked)

@@ -1,5 +1,8 @@
 ﻿@page "/Rooms"
+@using MultiPlanerSharedModels.Contracts.Realtime
 @using MultiPlanerSharedUI.Components.Rooms
+@inject RealtimeService Realtime
+@implements IDisposable
 
 @layout MainLayout
 @attribute [Authorize]
@@ -48,6 +51,37 @@
     private bool _showCalendarJoinPopup;
     private Rooms? _rooms;
     private Folders? _folders;
+
+    protected override void OnInitialized() {
+        Realtime.OnRoomChanged += HandleRealtimeRoomChanged;
+        Realtime.OnMemberRemoved += HandleRealtimeMemberRemoved;
+        Realtime.OnUserSynced += HandleRealtimeUserSynced;
+    }
+
+    private void HandleRealtimeRoomChanged(RoomChangeEvent ev) {
+        if (ev.EntityType is RealtimeEntityTypes.Room or RealtimeEntityTypes.Member) {
+            _ = InvokeAsync(ReloadRoomsAsync);
+        }
+    }
+
+    private void HandleRealtimeMemberRemoved(MemberRemovedEvent ev) {
+        _ = InvokeAsync(ReloadRoomsAsync);
+    }
+
+    private void HandleRealtimeUserSynced(UserSyncEvent ev) {
+        if (ev.Area == RealtimeUserSyncAreas.Folders) {
+            _ = InvokeAsync(async () => {
+                if (_folders is not null) await _folders.LoadFoldersAsync(true);
+                await ReloadRoomsAsync();
+            });
+        }
+    }
+
+    public void Dispose() {
+        Realtime.OnRoomChanged -= HandleRealtimeRoomChanged;
+        Realtime.OnMemberRemoved -= HandleRealtimeMemberRemoved;
+        Realtime.OnUserSynced -= HandleRealtimeUserSynced;
+    }
 
     private async Task OpenCalendarPopup() {
         _isOpen = false;
