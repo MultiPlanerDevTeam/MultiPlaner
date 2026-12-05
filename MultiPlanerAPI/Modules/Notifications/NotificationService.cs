@@ -26,7 +26,7 @@ public sealed class NotificationService(
         var unreadCount = await baseQuery.CountAsync(n => !n.IsRead, ct);
 
         var filtered = unreadOnly ? baseQuery.Where(n => !n.IsRead) : baseQuery;
-        var total = await filtered.CountAsync(ct);
+        var total = unreadOnly ? unreadCount : await filtered.CountAsync(ct);
         if (!pagination.TryGetOffset(out var offset))
         {
             return new NotificationListResponse([], unreadCount, total);
@@ -103,22 +103,7 @@ public sealed class NotificationService(
     public async Task<NotificationPreferencesResponse> GetPreferencesAsync(CancellationToken ct)
     {
         var userId = actor.RequireUserId();
-        var prefs = await db.UserNotificationPreferences.SingleOrDefaultAsync(p => p.UserId == userId, ct);
-        if (prefs is null)
-        {
-            prefs = NotificationDispatcher.CreateDefaultPreferences(userId);
-            db.UserNotificationPreferences.Add(prefs);
-            try
-            {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException)
-            {
-                db.Entry(prefs).State = EntityState.Detached;
-                prefs = await db.UserNotificationPreferences.SingleAsync(p => p.UserId == userId, ct);
-            }
-        }
-
+        var prefs = await GetOrCreatePreferencesAsync(userId, ct);
         return ToPrefsResponse(prefs);
     }
 
@@ -126,13 +111,7 @@ public sealed class NotificationService(
         UpdateNotificationPreferencesRequest request, CancellationToken ct)
     {
         var userId = actor.RequireUserId();
-        var prefs = await db.UserNotificationPreferences.SingleOrDefaultAsync(p => p.UserId == userId, ct);
-        if (prefs is null)
-        {
-            prefs = NotificationDispatcher.CreateDefaultPreferences(userId);
-            db.UserNotificationPreferences.Add(prefs);
-            await db.SaveChangesAsync(ct);
-        }
+        var prefs = await GetOrCreatePreferencesAsync(userId, ct);
 
         db.Entry(prefs).Property(p => p.RowVersion).OriginalValue = request.RowVersion;
         prefs.EmailEnabled = request.EmailEnabled;
@@ -205,15 +184,32 @@ public sealed class NotificationService(
     {
         var userId = actor.RequireUserId();
         var endpoint = request.EndpointOrToken.Trim();
-        var matches = await db.PushSubscriptions
+        await db.PushSubscriptions
             .Where(s => s.UserId == userId && s.Platform == request.Platform && s.EndpointOrToken == endpoint)
-            .ToListAsync(ct);
+            .ExecuteDeleteAsync(ct);
+    }
 
-        if (matches.Count > 0)
+    private async Task<UserNotificationPreference> GetOrCreatePreferencesAsync(int userId, CancellationToken ct)
+    {
+        var prefs = await db.UserNotificationPreferences.SingleOrDefaultAsync(p => p.UserId == userId, ct);
+        if (prefs is not null)
         {
-            db.PushSubscriptions.RemoveRange(matches);
+            return prefs;
+        }
+
+        prefs = NotificationDispatcher.CreateDefaultPreferences(userId);
+        db.UserNotificationPreferences.Add(prefs);
+        try
+        {
             await db.SaveChangesAsync(ct);
         }
+        catch (DbUpdateException)
+        {
+            db.Entry(prefs).State = EntityState.Detached;
+            prefs = await db.UserNotificationPreferences.SingleAsync(p => p.UserId == userId, ct);
+        }
+
+        return prefs;
     }
 
     public VapidPublicKeyResponse GetVapidPublicKey()

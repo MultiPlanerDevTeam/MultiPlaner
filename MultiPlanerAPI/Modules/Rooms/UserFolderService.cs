@@ -21,9 +21,9 @@ public sealed class UserFolderService(
         var userId = actor.RequireUserId();
         var folders = await db.UserFolders.AsNoTracking().Where(f => f.OwnerUserId == userId).OrderBy(f => f.Name)
             .ToListAsync(ct);
-        var assignments = await db.UserFolderRooms.AsNoTracking().Where(a => a.OwnerUserId == userId).ToListAsync(ct);
-        return folders.Select(f =>
-            ToResponse(f, assignments.Where(a => a.FolderId == f.Id).Select(a => a.RoomId).ToArray())).ToArray();
+        var assignments = (await db.UserFolderRooms.AsNoTracking().Where(a => a.OwnerUserId == userId).ToListAsync(ct))
+            .ToLookup(a => a.FolderId, a => a.RoomId);
+        return folders.Select(f => ToResponse(f, assignments[f.Id].ToArray())).ToArray();
     }
 
     public async Task<UserFolderResponse> CreateAsync(CreateUserFolderRequest request, CancellationToken ct)
@@ -70,9 +70,9 @@ public sealed class UserFolderService(
     public async Task DeleteAsync(int id, CancellationToken ct)
     {
         var folder = await RequireFolderAsync(id, ct);
-        var assignments = await db.UserFolderRooms.Where(a => a.FolderId == id && a.OwnerUserId == folder.OwnerUserId)
-            .ToListAsync(ct);
-        db.UserFolderRooms.RemoveRange(assignments);
+        await db.UserFolderRooms
+            .Where(a => a.FolderId == id && a.OwnerUserId == folder.OwnerUserId)
+            .ExecuteDeleteAsync(ct);
         db.UserFolders.Remove(folder);
         await db.SaveChangesAsync(ct);
         await realtime.NotifyUserSyncedAsync(folder.OwnerUserId, RealtimeUserSyncAreas.Folders, ct);

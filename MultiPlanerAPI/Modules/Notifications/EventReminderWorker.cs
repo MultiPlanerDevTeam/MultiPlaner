@@ -76,11 +76,11 @@ public sealed class EventReminderWorker(
         var candidateEvents = await (
             from ev in db.CalendarEvents.AsNoTracking()
             join room in db.Rooms.AsNoTracking() on ev.RoomId equals room.Id
-            where room.ArchivedAtUtc == null && (room.ExpiresAtUtc > now || room.ArchiveOnExpiry) &&
+            where room.ArchivedAtUtc == null && room.ExpiresAtUtc > now &&
                   ((ev.Recurrence == RecurrenceFrequency.None && ev.StartsAtUtc > now && ev.StartsAtUtc <= windowEnd) ||
                    (ev.Recurrence != RecurrenceFrequency.None && ev.StartsAtUtc <= windowEnd &&
                     (ev.RecurrenceUntil == null || ev.RecurrenceUntil >= fromDay)))
-            select new { Event = ev, RoomName = room.Name }
+            select new { Event = ev, RoomName = room.Name, RoomTimeZoneId = room.TimeZoneId }
         ).ToListAsync(ct);
 
         if (candidateEvents.Count == 0)
@@ -136,7 +136,7 @@ public sealed class EventReminderWorker(
                 continue;
             }
 
-            var occurrences = GetUpcomingOccurrences(item.Event, now, windowEnd, exceptionsByEvent);
+            var occurrences = GetUpcomingOccurrences(item.Event, item.RoomTimeZoneId, now, windowEnd, exceptionsByEvent);
             foreach (var startUtc in occurrences)
             {
                 foreach (var userId in userIds)
@@ -211,6 +211,7 @@ public sealed class EventReminderWorker(
 
     private static List<DateTimeOffset> GetUpcomingOccurrences(
         CalendarEvent ev,
+        string roomTimeZoneId,
         DateTimeOffset now,
         DateTimeOffset windowEnd,
         Dictionary<int, HashSet<DateOnly>> exceptionsByEvent)
@@ -220,12 +221,13 @@ public sealed class EventReminderWorker(
             return ev.StartsAtUtc > now && ev.StartsAtUtc <= windowEnd ? [ev.StartsAtUtc] : [];
         }
 
+        var timeZoneId = string.IsNullOrWhiteSpace(ev.TimeZoneId) ? roomTimeZoneId : ev.TimeZoneId;
         TimeZoneInfo tz;
         try
         {
-            tz = string.IsNullOrWhiteSpace(ev.TimeZoneId)
+            tz = string.IsNullOrWhiteSpace(timeZoneId)
                 ? TimeZoneInfo.Utc
-                : TimeZoneInfo.FindSystemTimeZoneById(ev.TimeZoneId);
+                : TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
         }
         catch (TimeZoneNotFoundException)
         {

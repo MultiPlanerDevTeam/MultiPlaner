@@ -6,7 +6,6 @@ using Microsoft.OpenApi;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.Identity;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Modules.Rooms;
@@ -15,7 +14,6 @@ using MultiPlanerAPI.Modules.Events;
 using MultiPlanerAPI.Modules.Notifications;
 using MultiPlanerAPI.Modules.Polls;
 using MultiPlanerAPI.Modules.Realtime;
-using MultiPlanerSharedModels.Contracts.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -127,15 +125,6 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.Path = "/";
-});
-
-builder.Services.Configure<IdentityOptions>(options =>
-{
-    options.Password.RequireDigit = true;
-    options.Password.RequiredLength = PasswordLimits.MinLength;
-    options.Password.RequireLowercase = true;
-    options.Password.RequireNonAlphanumeric = true;
-    options.Password.RequireUppercase = true;
 });
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
