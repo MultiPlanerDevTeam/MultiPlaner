@@ -831,6 +831,18 @@
     }
     
 }
+@media (max-width: 451px) {
+    .credits :nth-child(1){
+        order: 1;
+    }
+    .credits :nth-child(2){
+        order: 3;
+    }
+    .credits :nth-child(3){
+        order: 2;
+    }
+}
+
 @media (hover: none) or (max-width: 768px) {
     .add-event-ongrid-btn {
         min-width: 20px;
