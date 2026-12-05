@@ -165,8 +165,7 @@ public sealed class RoomService(
 
         var query = db.RoomMembers.AsNoTracking().Where(m => m.RoomId == roomId && m.LeftAtUtc == null);
         var count = await query.CountAsync(ct);
-        var offset = (long)(page.Page - 1) * page.PageSize;
-        if (offset > int.MaxValue)
+        if (!page.TryGetOffset(out var offset))
         {
             return new PagedResponse<RoomMemberResponse>([], count, page.Page, page.PageSize);
         }
@@ -181,7 +180,7 @@ public sealed class RoomService(
                     AvatarKey = u == null ? null : u.AvatarStorageKey,
                     AvatarUrl = u == null ? null : u.AvatarUrl
                 })
-            .Skip((int)offset).Take(page.PageSize).ToListAsync(ct);
+            .Skip(offset).Take(page.PageSize).ToListAsync(ct);
 
         var owner = room.OwnerUserId == actor.UserId;
         var manage = owner || viewer.IsAdmin;
@@ -283,34 +282,20 @@ public sealed class RoomService(
     public async Task DeleteAsync(int roomId, CancellationToken ct)
     {
         var ownerId = actor.RequireUserId();
-        var roomInfo = await db.Rooms.AsNoTracking()
-            .Where(r => r.Id == roomId)
-            .Select(r => new { r.Name })
-            .SingleOrDefaultAsync(ct);
-        var recipientUserIds = await db.RoomMembers.AsNoTracking()
-            .Where(m => m.RoomId == roomId && m.LeftAtUtc == null && !m.NotificationsMuted &&
-                        m.UserId != null && m.UserId != ownerId)
-            .Select(m => m.UserId!.Value)
-            .Distinct()
-            .ToListAsync(ct);
-
-        var coverKey = await mutations.ExecuteAsync(roomId,
+        var (coverKey, roomName, recipientUserIds) = await mutations.ExecuteAsync(roomId,
             (operationDb, room) => DeleteRoomAsync(operationDb, room, ownerId, ct), ct);
         covers.Delete(coverKey);
 
         await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Room, "deleted", roomId, null, ct);
-        if (roomInfo is not null)
+        if (recipientUserIds.Count > 0)
         {
-            foreach (var recipientId in recipientUserIds)
-            {
-                await notifications.PublishToUserAsync(new DirectNotificationRequest(
-                    recipientId,
-                    NotificationCategory.Room,
-                    $"Room deleted: {roomInfo.Name}",
-                    $"\"{roomInfo.Name}\" was deleted by its owner.",
-                    ActionUrl: "/rooms",
-                    RoomName: roomInfo.Name), ct);
-            }
+            await notifications.PublishToUsersAsync(recipientUserIds, new DirectNotificationRequest(
+                0,
+                NotificationCategory.Room,
+                $"Room deleted: {roomName}",
+                $"\"{roomName}\" was deleted by its owner.",
+                ActionUrl: "/rooms",
+                RoomName: roomName), ct);
         }
     }
 
@@ -417,8 +402,8 @@ public sealed class RoomService(
         };
     }
 
-    private static async Task<string?> DeleteRoomAsync(AppDbContext operationDb, Room room, int ownerId,
-        CancellationToken ct)
+    private static async Task<(string? CoverKey, string RoomName, List<int> RecipientUserIds)> DeleteRoomAsync(
+        AppDbContext operationDb, Room room, int ownerId, CancellationToken ct)
     {
         if (room.OwnerUserId != ownerId)
         {
@@ -426,9 +411,17 @@ public sealed class RoomService(
         }
 
         var coverKey = room.CoverStorageKey;
+        var roomName = room.Name;
+        var recipientUserIds = await operationDb.RoomMembers.AsNoTracking()
+            .Where(m => m.RoomId == room.Id && m.LeftAtUtc == null && !m.NotificationsMuted &&
+                        m.UserId != null && m.UserId != ownerId)
+            .Select(m => m.UserId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+
         await DeleteRoomContentsAsync(operationDb, room.Id, ct);
         await operationDb.Rooms.Where(r => r.Id == room.Id).ExecuteDeleteAsync(ct);
-        return coverKey;
+        return (coverKey, roomName, recipientUserIds);
     }
 
     private Task<int?> FolderIdOfAsync(int roomId, CancellationToken ct)

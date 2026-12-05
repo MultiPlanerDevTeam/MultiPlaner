@@ -28,7 +28,10 @@ public interface IPushChannel
     Task<PushDeliveryResult> SendAsync(Models.PushSubscription subscription, PushPayload payload, CancellationToken ct);
 }
 
-public sealed class WebPushChannel(IConfiguration configuration, ILogger<WebPushChannel> logger) : IPushChannel
+public sealed class WebPushChannel(
+    IConfiguration configuration,
+    IHttpClientFactory httpClientFactory,
+    ILogger<WebPushChannel> logger) : IPushChannel
 {
     public PushPlatform Platform => PushPlatform.WebPush;
 
@@ -62,7 +65,7 @@ public sealed class WebPushChannel(IConfiguration configuration, ILogger<WebPush
                 roomId = payload.RoomId
             });
 
-            using var client = new WebPushClient();
+            var client = new WebPushClient(httpClientFactory.CreateClient("webpush"));
             await client.SendNotificationAsync(pushSub, json, vapid, ct);
             return new PushDeliveryResult(true);
         }

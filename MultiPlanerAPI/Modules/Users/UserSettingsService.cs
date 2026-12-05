@@ -78,9 +78,10 @@ public sealed class UserSettingsService(
         }, ct);
     }
 
-    public Task<ThemeResponse> ApplyAsync(ApplyThemeRequest request, CancellationToken ct)
+    public async Task<ThemeResponse> ApplyAsync(ApplyThemeRequest request, CancellationToken ct)
     {
-        return Mutate(async (context, userId) =>
+        var userId = actor.RequireUserId();
+        var result = await Mutate(async (context, uid) =>
         {
             SavedThemeResponse chosen;
             if (request.ThemeId < 0)
@@ -89,17 +90,17 @@ public sealed class UserSettingsService(
             }
             else
             {
-                var row = await Find(context, userId, request.ThemeId, ct);
+                var row = await Find(context, uid, request.ThemeId, ct);
                 ApiException.RequireVersion(row.RowVersion, request.RowVersion, "Theme changed. Reload and retry.");
                 chosen = Map(row);
             }
 
-            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == userId, ct);
+            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == uid, ct);
             ApiException.RequireVersion(active?.RowVersion ?? [], request.ActiveRowVersion,
                 "Theme changed. Reload and retry.");
             if (active is null)
             {
-                active = new UserTheme { UserId = userId };
+                active = new UserTheme { UserId = uid };
                 context.UserThemes.Add(active);
             }
             else
@@ -111,12 +112,10 @@ public sealed class UserSettingsService(
             active.Palette = chosen.Palette with { };
             await context.SaveChangesAsync(ct);
             return new ThemeResponse(active.Palette, active.RowVersion, active.ActiveThemeId);
-        }, ct).ContinueWith(async t =>
-        {
-            var res = await t;
-            await realtime.NotifyUserSyncedAsync(actor.RequireUserId(), RealtimeUserSyncAreas.Theme, ct);
-            return res;
-        }, ct).Unwrap();
+        }, ct);
+
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Theme, ct);
+        return result;
     }
 
     public async Task DeleteAsync(int themeId, byte[] version, CancellationToken ct)

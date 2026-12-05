@@ -162,6 +162,7 @@ builder.Services.AddSingleton<RoomCoverStorage>();
 builder.Services.AddScoped<RoomCoverService>();
 builder.Services.AddScoped<PollService>();
 builder.Services.AddSignalR();
+builder.Services.AddHttpClient("webpush");
 builder.Services.AddHttpClient("wns");
 builder.Services.AddSingleton<IEmailSender, MailKitEmailSender>();
 builder.Services.AddSingleton<IRealtimeBroadcaster, RealtimeBroadcaster>();

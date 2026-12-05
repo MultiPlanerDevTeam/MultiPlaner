@@ -51,12 +51,7 @@ public sealed class RoomAccessService(AppDbContext db, CurrentActor actor, TimeP
     {
         actor.RequireUserId();
         var (room, member) = await RequireMemberAsync(roomId, ct);
-        if (room.OwnerUserId != actor.UserId && !member.IsAdmin)
-        {
-            throw new ApiException(403, "room_manager_required",
-                "Only the owner or an administrator may manage this room.");
-        }
-
+        EnsureManager(room, member);
         return room;
     }
 
@@ -64,13 +59,17 @@ public sealed class RoomAccessService(AppDbContext db, CurrentActor actor, TimeP
     {
         actor.RequireUserId();
         var member = await RequireMemberAsync(room, ct);
+        EnsureManager(room, member);
+        return member;
+    }
+
+    private void EnsureManager(Room room, RoomMember member)
+    {
         if (room.OwnerUserId != actor.UserId && !member.IsAdmin)
         {
             throw new ApiException(403, "room_manager_required",
                 "Only the owner or an administrator may manage this room.");
         }
-
-        return member;
     }
 
     public void RequireActive(Room room)

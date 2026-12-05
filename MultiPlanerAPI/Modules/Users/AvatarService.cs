@@ -77,6 +77,4 @@ public sealed class AvatarService(
         userId is null ? null
         : storageKey is not null ? $"/api/users/{userId}/avatar?v={storageKey}"
         : fallbackUrl;
-
-    internal static string? DetectType(ReadOnlySpan<byte> h) => LocalFileStorage.DetectImageType(h);
 }

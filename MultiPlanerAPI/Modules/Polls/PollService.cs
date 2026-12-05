@@ -95,13 +95,12 @@ public sealed class PollService(
         };
 
         var count = await query.CountAsync(ct);
-        var offset = (long)(page.Page - 1) * page.PageSize;
-        if (offset > int.MaxValue)
+        if (!page.TryGetOffset(out var offset))
         {
             return new PagedResponse<PollResponse>([], count, page.Page, page.PageSize);
         }
 
-        var polls = await WithOptions(query.OrderByDescending(p => p.Id)).Skip((int)offset).Take(page.PageSize)
+        var polls = await WithOptions(query.OrderByDescending(p => p.Id)).Skip(offset).Take(page.PageSize)
             .ToListAsync(ct);
         return new PagedResponse<PollResponse>(await BuildAsync(db, polls, room, viewer, ct), count, page.Page,
             page.PageSize);

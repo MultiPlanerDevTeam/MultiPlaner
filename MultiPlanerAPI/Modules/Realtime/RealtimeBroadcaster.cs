@@ -48,27 +48,20 @@ public sealed class RealtimeBroadcaster(
     TimeProvider clock,
     ILogger<RealtimeBroadcaster> logger) : IRealtimeBroadcaster
 {
-    public async Task NotifyRoomChangedAsync(
+    public Task NotifyRoomChangedAsync(
         int roomId,
         string entityType,
         string action,
         int? entityId = null,
         int? actorMemberId = null,
-        CancellationToken ct = default)
-    {
-        try
-        {
-            var payload = new RoomChangeEvent(roomId, entityType, action, entityId, actorMemberId, clock.GetUtcNow());
-            await hub.Clients.Group(MultiPlanerHub.RoomGroup(roomId))
-                .SendAsync(RealtimeEvents.RoomChanged, payload, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Failed to broadcast room change for room {RoomId}.", roomId);
-        }
-    }
+        CancellationToken ct = default) =>
+        SendToGroupAsync(
+            MultiPlanerHub.RoomGroup(roomId),
+            RealtimeEvents.RoomChanged,
+            new RoomChangeEvent(roomId, entityType, action, entityId, actorMemberId, clock.GetUtcNow()),
+            ct);
 
-    public async Task NotifyMemberRemovedAsync(
+    public Task NotifyMemberRemovedAsync(
         int roomId,
         int memberId,
         int? targetUserId,
@@ -76,91 +69,54 @@ public sealed class RealtimeBroadcaster(
         string reason,
         CancellationToken ct = default)
     {
-        try
-        {
-            var payload = new MemberRemovedEvent(roomId, memberId, reason);
-            if (targetUserId is { } uid)
-            {
-                await hub.Clients.Group(MultiPlanerHub.UserGroup(uid))
-                    .SendAsync(RealtimeEvents.MemberRemoved, payload, ct);
-            }
-            else if (targetGuestId is { } gid)
-            {
-                await hub.Clients.Group(MultiPlanerHub.GuestGroup(gid))
-                    .SendAsync(RealtimeEvents.MemberRemoved, payload, ct);
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Failed to notify removed member {MemberId} in room {RoomId}.", memberId, roomId);
-        }
+        var group = targetUserId is { } uid ? MultiPlanerHub.UserGroup(uid)
+            : targetGuestId is { } gid ? MultiPlanerHub.GuestGroup(gid)
+            : null;
+        return group is null
+            ? Task.CompletedTask
+            : SendToGroupAsync(group, RealtimeEvents.MemberRemoved, new MemberRemovedEvent(roomId, memberId, reason), ct);
     }
 
-    public async Task NotifyUserSyncedAsync(int userId, string area, CancellationToken ct = default)
+    public Task NotifyUserSyncedAsync(int userId, string area, CancellationToken ct = default) =>
+        SendToGroupAsync(
+            MultiPlanerHub.UserGroup(userId),
+            RealtimeEvents.UserSynced,
+            new UserSyncEvent(area, clock.GetUtcNow()),
+            ct);
+
+    public Task SendNotificationAsync(
+        int userId, NotificationResponse notification, int unreadCount, CancellationToken ct = default) =>
+        SendToGroupAsync(
+            MultiPlanerHub.UserGroup(userId),
+            RealtimeEvents.NotificationReceived,
+            new NotificationReceivedEvent(notification, unreadCount),
+            ct);
+
+    public Task SendNotificationsReadAsync(
+        int userId, long? notificationId, int unreadCount, CancellationToken ct = default) =>
+        SendToGroupAsync(
+            MultiPlanerHub.UserGroup(userId),
+            RealtimeEvents.NotificationsRead,
+            new NotificationsReadEvent(notificationId, unreadCount),
+            ct);
+
+    public Task SendNotificationsDeletedAsync(
+        int userId, long? notificationId, int unreadCount, CancellationToken ct = default) =>
+        SendToGroupAsync(
+            MultiPlanerHub.UserGroup(userId),
+            RealtimeEvents.NotificationsDeleted,
+            new NotificationsDeletedEvent(notificationId, unreadCount),
+            ct);
+
+    private async Task SendToGroupAsync(string group, string method, object payload, CancellationToken ct)
     {
         try
         {
-            var payload = new UserSyncEvent(area, clock.GetUtcNow());
-            await hub.Clients.Group(MultiPlanerHub.UserGroup(userId))
-                .SendAsync(RealtimeEvents.UserSynced, payload, ct);
+            await hub.Clients.Group(group).SendAsync(method, payload, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Failed to broadcast user sync '{Area}' for user {UserId}.", area, userId);
-        }
-    }
-
-    public async Task SendNotificationAsync(
-        int userId,
-        NotificationResponse notification,
-        int unreadCount,
-        CancellationToken ct = default)
-    {
-        try
-        {
-            var payload = new NotificationReceivedEvent(notification, unreadCount);
-            await hub.Clients.Group(MultiPlanerHub.UserGroup(userId))
-                .SendAsync(RealtimeEvents.NotificationReceived, payload, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Failed to push realtime notification to user {UserId}.", userId);
-        }
-    }
-
-    public async Task SendNotificationsReadAsync(
-        int userId,
-        long? notificationId,
-        int unreadCount,
-        CancellationToken ct = default)
-    {
-        try
-        {
-            var payload = new NotificationsReadEvent(notificationId, unreadCount);
-            await hub.Clients.Group(MultiPlanerHub.UserGroup(userId))
-                .SendAsync(RealtimeEvents.NotificationsRead, payload, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Failed to broadcast notifications read state to user {UserId}.", userId);
-        }
-    }
-
-    public async Task SendNotificationsDeletedAsync(
-        int userId,
-        long? notificationId,
-        int unreadCount,
-        CancellationToken ct = default)
-    {
-        try
-        {
-            var payload = new NotificationsDeletedEvent(notificationId, unreadCount);
-            await hub.Clients.Group(MultiPlanerHub.UserGroup(userId))
-                .SendAsync(RealtimeEvents.NotificationsDeleted, payload, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Failed to broadcast notifications deleted state to user {UserId}.", userId);
+            logger.LogWarning(ex, "SignalR broadcast '{Method}' to group '{Group}' failed.", method, group);
         }
     }
 }

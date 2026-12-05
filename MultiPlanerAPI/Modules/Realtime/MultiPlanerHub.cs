@@ -16,7 +16,7 @@ public sealed class MultiPlanerHub(AppDbContext db) : Hub
 
     public override async Task OnConnectedAsync()
     {
-        var (userId, guestId) = ResolveActor(Context.User);
+        var (userId, guestId) = CurrentActor.Extract(Context.User);
         if (userId is { } uid)
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(uid), Context.ConnectionAborted);
@@ -47,7 +47,7 @@ public sealed class MultiPlanerHub(AppDbContext db) : Hub
 
     public async Task JoinRoomGroup(int roomId)
     {
-        var (userId, guestId) = ResolveActor(Context.User);
+        var (userId, guestId) = CurrentActor.Extract(Context.User);
         if (userId is null && guestId is null)
         {
             return;
@@ -67,21 +67,4 @@ public sealed class MultiPlanerHub(AppDbContext db) : Hub
 
     public Task LeaveRoomGroup(int roomId) =>
         Groups.RemoveFromGroupAsync(Context.ConnectionId, RoomGroup(roomId), Context.ConnectionAborted);
-
-    private static (int? UserId, Guid? GuestSessionId) ResolveActor(ClaimsPrincipal? principal)
-    {
-        if (principal?.Identity?.IsAuthenticated != true)
-        {
-            return (null, null);
-        }
-
-        var guestClaim = principal.FindFirstValue(SessionAuthentication.GuestIdClaim);
-        if (Guid.TryParse(guestClaim, out var guestId))
-        {
-            return (null, guestId);
-        }
-
-        var userClaim = principal.FindFirstValue(ClaimTypes.NameIdentifier);
-        return int.TryParse(userClaim, out var userId) ? (userId, null) : (null, null);
-    }
 }

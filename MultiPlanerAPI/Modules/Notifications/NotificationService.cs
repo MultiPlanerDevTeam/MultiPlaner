@@ -27,11 +27,15 @@ public sealed class NotificationService(
 
         var filtered = unreadOnly ? baseQuery.Where(n => !n.IsRead) : baseQuery;
         var total = await filtered.CountAsync(ct);
+        if (!pagination.TryGetOffset(out var offset))
+        {
+            return new NotificationListResponse([], unreadCount, total);
+        }
 
         var items = await filtered
             .OrderByDescending(n => n.CreatedAtUtc)
             .ThenByDescending(n => n.Id)
-            .Skip((pagination.Page - 1) * pagination.PageSize)
+            .Skip(offset)
             .Take(pagination.PageSize)
             .Select(n => NotificationDispatcher.ToResponse(n))
             .ToListAsync(ct);

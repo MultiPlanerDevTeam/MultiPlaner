@@ -32,6 +32,7 @@ public interface INotificationPublisher
 {
     Task PublishToRoomAsync(RoomNotificationRequest request, CancellationToken ct = default);
     Task PublishToUserAsync(DirectNotificationRequest request, CancellationToken ct = default);
+    Task PublishToUsersAsync(IReadOnlyList<int> userIds, DirectNotificationRequest template, CancellationToken ct = default);
 }
 
 public sealed class NotificationDispatcher(
@@ -82,17 +83,23 @@ public sealed class NotificationDispatcher(
     }
 
     public Task PublishToUserAsync(DirectNotificationRequest request, CancellationToken ct = default) =>
-        DeliverToUsersAsync(
-            [request.UserId],
-            request.Category,
-            request.Title,
-            request.Body,
-            request.RoomId,
-            request.EntityId,
-            request.ActionUrl ?? (request.RoomId is { } rid ? $"/calendar/{rid}" : "/dashboard"),
-            request.RoomName,
-            request.BypassCategoryCheck,
-            ct);
+        PublishToUsersAsync([request.UserId], request, ct);
+
+    public Task PublishToUsersAsync(
+        IReadOnlyList<int> userIds, DirectNotificationRequest template, CancellationToken ct = default) =>
+        userIds.Count == 0
+            ? Task.CompletedTask
+            : DeliverToUsersAsync(
+                userIds,
+                template.Category,
+                template.Title,
+                template.Body,
+                template.RoomId,
+                template.EntityId,
+                template.ActionUrl ?? (template.RoomId is { } rid ? $"/calendar/{rid}" : "/dashboard"),
+                template.RoomName,
+                template.BypassCategoryCheck,
+                ct);
 
     private async Task DeliverToUsersAsync(
         IReadOnlyList<int> userIds,
@@ -288,13 +295,12 @@ public sealed class NotificationDispatcher(
         n.IsRead,
         n.CreatedAtUtc);
 
-    private string? TryGetPublicWebBaseUrl()
-    {
-        var raw = configuration["Notifications:PublicWebBaseUrl"]
-                  ?? configuration["PasswordReset:PublicWebBaseUrl"]
-                  ?? configuration["Invitations:PublicWebBaseUrl"];
-        return string.IsNullOrWhiteSpace(raw) ? null : raw.TrimEnd('/');
-    }
+    private string? TryGetPublicWebBaseUrl() =>
+        PublicWebUrl.TryGetBase(
+            configuration,
+            "Notifications:PublicWebBaseUrl",
+            "PasswordReset:PublicWebBaseUrl",
+            "Invitations:PublicWebBaseUrl");
 
     private static string Truncate(string value, int maxLength) =>
         value.Length <= maxLength ? value : value[..maxLength];

@@ -15,6 +15,7 @@ public sealed class EventReminderWorker(
 {
     private const int DefaultLeadMinutes = 15;
     private const int MaxLookaheadMinutes = 10080; // 7 days
+    private DateTimeOffset _lastPrunedAtUtc = DateTimeOffset.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -197,9 +198,13 @@ public sealed class EventReminderWorker(
             }
         }
 
-        // Prune old dedupe rows (> 30 days)
-        var cutoff = now.AddDays(-30);
-        await db.SentEventReminders.Where(s => s.SentAtUtc < cutoff).ExecuteDeleteAsync(ct);
+        // Prune old dedupe rows (> 30 days) at most once per hour
+        if (now - _lastPrunedAtUtc >= TimeSpan.FromHours(1))
+        {
+            var cutoff = now.AddDays(-30);
+            await db.SentEventReminders.Where(s => s.SentAtUtc < cutoff).ExecuteDeleteAsync(ct);
+            _lastPrunedAtUtc = now;
+        }
 
         return sentCount;
     }
