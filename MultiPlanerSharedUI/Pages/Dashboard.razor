@@ -38,7 +38,7 @@
                                   OnConflict="LoadRecentAsync"
                                   OnFavouriteChanged="LoadRecentAsync"
                                   OnChanged="LoadRecentAsync"
-                                  IsDashboard="true"/>
+                                  IsDashboard=true/>
                         }
                     </div>
                 }
@@ -57,8 +57,8 @@
                     <h3>Ongoing events</h3>
                     <EventsList Events="_ongoing" EmptyText="Nothing is happening right now."
                                 OnOpen="OpenDetails" OnOpenCalendar="OpenCalendar" DashboarEvents=true/>
-                    @if (_ongoingTotal > Take) {
-                        <a class="dashboard-more" href="/events">+@(_ongoingTotal - Take) more</a>
+                    @if (_ongoingTotal > TakeOngoing) {
+                        <a class="dashboard-more" href="/events">+@(_ongoingTotal - TakeOngoing) more</a>
                     }
                 </section>
 
@@ -66,8 +66,8 @@
                     <h3>Upcoming events</h3>
                     <EventsList Events="_upcoming" EmptyText="No upcoming events."
                                 OnOpen="OpenDetails" OnOpenCalendar="OpenCalendar" DashboarEvents="true"/>
-                    @if (_upcomingTotal > Take) {
-                        <a class="dashboard-more" href="/events">+@(_upcomingTotal - Take) more</a>
+                    @if (_upcomingTotal > TakeUpcoming) {
+                        <a class="dashboard-more" href="/events">+@(_upcomingTotal - TakeUpcoming) more</a>
                     }
                 </section>
                 <section class="dashboard-clock">
@@ -84,7 +84,8 @@
               />
 
 @code {
-    private const int Take = 4;
+    private const int TakeUpcoming = 4;
+    private const int TakeOngoing = 2;
     private const int WindowDays = 60;
     private const int RecentCount = 4;
     
@@ -146,8 +147,8 @@
 
             _ongoingTotal = ongoing.Count;
             _upcomingTotal = upcoming.Count;
-            _ongoing = ongoing.Take(Take).ToList();
-            _upcoming = upcoming.Take(Take).ToList();
+            _ongoing = ongoing.Take(TakeOngoing).ToList();
+            _upcoming = upcoming.Take(TakeUpcoming).ToList();
         }
         catch (OperationCanceledException) {
         }
