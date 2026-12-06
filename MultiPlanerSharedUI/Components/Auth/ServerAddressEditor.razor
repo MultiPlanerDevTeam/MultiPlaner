@@ -1,11 +1,11 @@
 @inject IServerAddressService ServerAddress
 
-<div class="server-editor @(Compact ? "server-editor-compact" : "")">
+<form class="server-editor" @onsubmit="SaveAsync" @onsubmit:preventDefault>
     <div class="form-group">
         <label for="@_inputId">Server URL</label>
         <input id="@_inputId"
                type="url"
-               class="@(Compact ? "auth-input" : "input-main")"
+               class="input-main"
                @bind="_urlInput"
                @bind:event="oninput"
                disabled="@_busy"
@@ -14,27 +14,24 @@
                spellcheck="false"/>
     </div>
 
-    @if (!Compact && ServerAddress.CurrentBaseUri is not null) {
+    @if (ServerAddress.CurrentBaseUri is not null) {
         <p class="settings-note">Current server: <strong>@ServerAddress.CurrentBaseUri.ToString().TrimEnd('/')</strong></p>
     }
-    @if (!Compact) {
-        <p class="settings-note">
-            The app verifies <code>GET /health</code> over HTTPS before saving. Changing the server signs out the current session.
-        </p>
-    }
+    <p class="settings-note">
+        The app verifies <code>GET /health</code> over HTTPS before saving.@(ServerAddress.CurrentBaseUri is not null ? " Changing the server signs out the current session." : "")
+    </p>
 
     @if (_error is not null) {
-        <p class="@(Compact ? "error" : "form-error")" role="alert">@_error</p>
+        <p class="form-error" role="alert">@_error</p>
     }
     @if (_status is not null) {
         <p class="server-editor-status" role="status">@_status</p>
     }
 
     <div class="server-editor-actions">
-        <button type="button"
+        <button type="submit"
                 class="btn-main btn-save"
-                disabled="@(_busy || string.IsNullOrWhiteSpace(_urlInput))"
-                @onclick="SaveAsync">
+                disabled="@(_busy || string.IsNullOrWhiteSpace(_urlInput))">
             @(_busy ? "Testing connection…" : "Save & connect")
         </button>
 
@@ -47,10 +44,9 @@
             </button>
         }
     </div>
-</div>
+</form>
 
 @code {
-    [Parameter] public bool Compact { get; set; }
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private readonly string _inputId = $"server-url-{Guid.NewGuid():N}";

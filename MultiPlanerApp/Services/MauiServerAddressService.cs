@@ -125,17 +125,19 @@ public sealed class MauiServerAddressService : IServerAddressService
 
     private static Uri? ResolveDefaultUri(IConfiguration config)
     {
+#if DEBUG
         var raw = DeviceInfo.Platform == DevicePlatform.Android
             ? config["Api:BaseUrlAndroid"]
             : config["Api:BaseUrlDefault"];
 
-#if DEBUG
         if (DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.DeviceType == DeviceType.Physical)
         {
             raw = config["Api:BaseUrlAndroidDevice"] ?? raw;
         }
-#endif
 
         return ServerAddressValidation.TryNormalizeHttpsUri(raw, out var uri, out _) ? uri : null;
+#else
+        return null;
+#endif
     }
 }

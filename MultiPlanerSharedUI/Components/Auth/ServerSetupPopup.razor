@@ -1,0 +1,36 @@
+@using MultiPlanerSharedUI.Components.Layout
+@inject IServerAddressService ServerAddress
+@inject ApiAuthStateProvider AuthStateProvider
+@implements IDisposable
+
+<Popup IsVisible="@(ServerAddress.CanConfigure && !ServerAddress.IsConfigured)"
+       Title="Server address"
+       OnClose="HandleDismissAsync">
+    <p class="settings-note">
+        Enter the address of your MultiPlaner server to continue.
+    </p>
+    <ServerAddressEditor OnChanged="HandleConfigured"/>
+</Popup>
+
+@code {
+    [Parameter] public EventCallback OnDismiss { get; set; }
+
+    protected override void OnInitialized() {
+        ServerAddress.ServerAddressChanged += HandleServerAddressChanged;
+    }
+
+    private void HandleServerAddressChanged(Uri? newUri) {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleConfigured() {
+        AuthStateProvider.NotifyAuthChanged();
+        StateHasChanged();
+    }
+
+    private Task HandleDismissAsync() => OnDismiss.InvokeAsync();
+
+    public void Dispose() {
+        ServerAddress.ServerAddressChanged -= HandleServerAddressChanged;
+    }
+}
