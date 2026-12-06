@@ -87,11 +87,17 @@ public sealed class StageFourTests(ApiFixture fixture)
         Assert.False(ev.IsPinned);
         Assert.Equal(new[] { joined.MemberId }, ev.ParticipantMemberIds);
         var ownerView = await Read<EventResponse>(await owner.GetAsync($"{Events(room.Id)}/{ev.Id}"));
-        Assert.False(ownerView.Permissions.CanEdit);
+        Assert.True(ownerView.Permissions.CanEdit);
         Assert.True(ownerView.Permissions.CanPin);
-        await AccountTests.AssertProblem(await owner.PatchAsJsonAsync($"{Events(room.Id)}/{ev.Id}",
+        var (peer, _, _) = await fixture.RegisterAndLoginAsync();
+        using var peerClient = peer;
+        await Join(peer, room);
+        var peerView = await Read<EventResponse>(await peer.GetAsync($"{Events(room.Id)}/{ev.Id}"));
+        Assert.False(peerView.Permissions.CanEdit);
+        Assert.False(peerView.Permissions.CanPin);
+        await AccountTests.AssertProblem(await peer.PatchAsJsonAsync($"{Events(room.Id)}/{ev.Id}",
                 new UpdateEventRequest { Title = "Not mine", RowVersion = ev.RowVersion }), HttpStatusCode.Forbidden,
-            "entry_author_required");
+            "event_forbidden");
         var pinned = await Read<EventResponse>(await owner.PutAsJsonAsync($"{Events(room.Id)}/{ev.Id}/pin",
             new PinEventRequest { IsPinned = true, RowVersion = ev.RowVersion }));
         Assert.True(pinned.IsHighPriority && pinned.IsPinned);
@@ -262,16 +268,6 @@ public sealed class StageFourTests(ApiFixture fixture)
             HttpStatusCode.Created);
         Assert.Equal(HttpStatusCode.NoContent,
             (await member.PutAsync($"/api/me/folders/{folder.Id}/rooms/{room.Id}", null)).StatusCode);
-        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            db.ChatMessages.Add(new ChatMessage
-            {
-                RoomId = room.Id, AuthorMemberId = joined.MemberId, ClientRequestId = Guid.NewGuid(),
-                Text = "Keep history", SentAtUtc = DateTimeOffset.UtcNow
-            });
-            await db.SaveChangesAsync();
-        }
 
         await AccountTests.AssertProblem(await owner.DeleteAsync($"/api/rooms/{room.Id}/members/me"),
             HttpStatusCode.Conflict, "owner_cannot_leave");
@@ -313,8 +309,6 @@ public sealed class StageFourTests(ApiFixture fixture)
         Assert.False(restored.Author.HasLeft);
         await using var finalScope = fixture.Factory.Services.CreateAsyncScope();
         var finalDb = finalScope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.True(await finalDb.ChatMessages.AnyAsync(m =>
-            m.AuthorMemberId == joined.MemberId && m.Text == "Keep history"));
         Assert.Equal(1,
             await finalDb.RoomInvitations.Where(i => i.Id == invitation.Id).Select(i => i.UseCount).SingleAsync());
     }

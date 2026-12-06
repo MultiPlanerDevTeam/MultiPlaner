@@ -60,6 +60,11 @@
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0"/>
     </ItemGroup>
 
+    <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+        <PackageReference Include="Xamarin.Firebase.Messaging" Version="124.1.1"/>
+        <GoogleServicesJson Include="Platforms\Android\google-services.json" Condition="Exists('Platforms\Android\google-services.json')"/>
+    </ItemGroup>
+
 
     <ItemGroup>
         <ProjectReference Include="..\MultiPlanerSharedUI\MultiPlanerSharedUI.csproj"/>

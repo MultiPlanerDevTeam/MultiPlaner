@@ -3,10 +3,12 @@
 @attribute [Authorize]
 @inject NavigationManager Nav
 @inject ApiClient Api
+@inject RealtimeService Realtime
 @using System.Text.Json
 @using Microsoft.JSInterop
 @using MultiPlanerSharedModels.Contracts.Common
 @using MultiPlanerSharedModels.Contracts.Events
+@using MultiPlanerSharedModels.Contracts.Realtime
 @using MultiPlanerSharedModels.Contracts.Rooms
 @using MultiPlanerSharedUI.Components.Calendar
 @using MultiPlanerSharedUI.Components.Events
@@ -104,7 +106,8 @@
     private bool _showMembers;
     private bool _showChat;
     private bool _showPolls;
-    private bool _notificationsState;
+    private bool _notificationsState = true;
+    private byte[] _membershipRowVersion = [];
     private string? _errorMessage;
     private int _loadedRoomId;
     private ElementReference _pageRef;
@@ -114,10 +117,41 @@
     private int _typeFilter;
     private CancellationTokenSource? _loadCts;
 
+    protected override void OnInitialized() {
+        Realtime.OnRoomChanged += HandleRealtimeRoomChanged;
+        Realtime.OnMemberRemoved += HandleRealtimeMemberRemoved;
+    }
+
     protected override async Task OnParametersSetAsync() {
         if (_loadedRoomId == RoomId) return;
+        if (_loadedRoomId > 0) {
+            await Realtime.LeaveRoomAsync(_loadedRoomId);
+        }
+
         _loadedRoomId = RoomId;
         await LoadRoomAsync();
+        await Realtime.JoinRoomAsync(RoomId);
+    }
+
+    private void HandleRealtimeRoomChanged(RoomChangeEvent ev) {
+        if (ev.RoomId != RoomId) return;
+        if (ev.EntityType == RealtimeEntityTypes.Room && ev.Action == "deleted") {
+            _ = InvokeAsync(() => Nav.NavigateTo("/rooms"));
+            return;
+        }
+
+        if (ev.EntityType is RealtimeEntityTypes.Room or RealtimeEntityTypes.EventType) {
+            _ = InvokeAsync(RefreshSettingsAsync);
+        }
+        else if (ev.EntityType == RealtimeEntityTypes.Event) {
+            _ = InvokeAsync(LoadEventsAsync);
+        }
+    }
+
+    private void HandleRealtimeMemberRemoved(MemberRemovedEvent ev) {
+        if (ev.RoomId == RoomId) {
+            _ = InvokeAsync(() => Nav.NavigateTo("/rooms"));
+        }
     }
 
     private async Task RefreshSettingsAsync() {
@@ -150,6 +184,17 @@
             _roomData = room;
             _eventTypes = types;
             if (!_eventTypes.Any(t => t.Id == _typeFilter)) _typeFilter = 0;
+
+            try {
+                var membership = await Api.GetAsync<RoomMembershipResponse>($"api/rooms/{roomId}/members/me");
+                if (membership is not null && version == _roomLoadVersion) {
+                    _notificationsState = !membership.NotificationsMuted;
+                    _membershipRowVersion = membership.RowVersion;
+                }
+            }
+            catch {
+                // Keep default bell state if membership load fails.
+            }
         }
         catch (ApiException e) when (e.Status is 403 or 404) {
             if (version == _roomLoadVersion) _errorMessage = "Calendar not found or you don't have access.";
@@ -336,11 +381,39 @@
 
 
     private async Task ToggleNotifications() {
-        _notificationsState = !_notificationsState;
+        var nextEnabled = !_notificationsState;
+        _notificationsState = nextEnabled;
+        try {
+            if (_membershipRowVersion.Length == 0) {
+                var current = await Api.GetAsync<RoomMembershipResponse>($"api/rooms/{RoomId}/members/me");
+                if (current is not null) _membershipRowVersion = current.RowVersion;
+            }
+
+            using var res = await Api.PatchAsync($"api/rooms/{RoomId}/members/me", new UpdateRoomMembershipRequest {
+                NotificationsMuted = !nextEnabled,
+                RowVersion = _membershipRowVersion
+            });
+            await ApiClient.EnsureSuccessAsync(res);
+            var updated = await System.Net.Http.Json.HttpContentJsonExtensions
+                .ReadFromJsonAsync<RoomMembershipResponse>(res.Content);
+            if (updated is not null) {
+                _notificationsState = !updated.NotificationsMuted;
+                _membershipRowVersion = updated.RowVersion;
+            }
+        }
+        catch {
+            _notificationsState = !nextEnabled;
+        }
     }
 
 
     public void Dispose() {
+        Realtime.OnRoomChanged -= HandleRealtimeRoomChanged;
+        Realtime.OnMemberRemoved -= HandleRealtimeMemberRemoved;
+        if (_loadedRoomId > 0) {
+            _ = Realtime.LeaveRoomAsync(_loadedRoomId);
+        }
+
         _loadCts?.Cancel();
         _loadCts?.Dispose();
     }

@@ -3,6 +3,9 @@
 @using MultiPlanerSharedUI.Components.User
 @inject AuthService Auth
 @inject NavigationManager Nav
+@inject NotificationClientService Notifications
+@inject RealtimeService Realtime
+@implements IDisposable
 
 <button type="button" class="nav-user" aria-label="Account settings" @onclick="OpenUserSettingsPopup">
     <div class="user-img-div">
@@ -24,6 +27,17 @@
             <img src="_content/MultiPlanerSharedUI/images/menu.svg" alt="" class="nav-item-img">
             <div class="nav-text">Events</div>
         </NavLink>
+        @if (_isRegisteredUser) {
+            <button type="button" class="nav-item" @onclick="OpenNotificationsPopup">
+                <img src="_content/MultiPlanerSharedUI/images/bell.svg" alt="" class="nav-item-img">
+                <div class="nav-text">Notifications</div>
+                @if (Notifications.UnreadCount > 0) {
+                    <span class="notif-badge" aria-label="@($"{Notifications.UnreadCount} unread notifications")">
+                        @(Notifications.UnreadCount > 99 ? "99+" : Notifications.UnreadCount.ToString())
+                    </span>
+                }
+            </button>
+        }
         <NavLink href="aboutauth" class="nav-item" ActiveClass="nav-item-current" @onclick="OnNavigate">
             <img src="_content/MultiPlanerSharedUI/images/info.svg" alt="" class="nav-item-img">
             <div class="nav-text">About</div>
@@ -42,30 +56,49 @@
 @code {
     [Parameter] public EventCallback OnNavigate { get; set; }
     [Parameter] public EventCallback OnOpenSettings { get; set; }
+    [Parameter] public EventCallback OnOpenNotifications { get; set; }
 
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
 
     private string _displayName = "User";
     private string? _avatar;
+    private bool _isRegisteredUser;
     private bool _logout;
+
+    protected override void OnInitialized() {
+        Notifications.OnStateChanged += HandleNotificationsChanged;
+    }
 
     protected override async Task OnParametersSetAsync() {
         if (AuthState is not null) {
             var user = (await AuthState).User;
             var name = user.Identity?.Name;
             _avatar = user.FindFirst("avatar")?.Value;
+            _isRegisteredUser = user.HasClaim("kind", "user");
             if (!string.IsNullOrWhiteSpace(name)) _displayName = name;
         }
     }
+
+    private void HandleNotificationsChanged() => _ = InvokeAsync(StateHasChanged);
 
     private async Task OpenUserSettingsPopup() {
         await OnOpenSettings.InvokeAsync();
     }
 
+    private async Task OpenNotificationsPopup() {
+        await OnOpenNotifications.InvokeAsync();
+    }
+
     private async Task LogoutAsync() {
         await OnNavigate.InvokeAsync();
+        Notifications.Clear();
+        await Realtime.DisconnectAsync();
         await Auth.LogoutAsync();
         Nav.NavigateTo("/", replace: true);
+    }
+
+    public void Dispose() {
+        Notifications.OnStateChanged -= HandleNotificationsChanged;
     }
     private async Task OnCloseLogoutPopup() {
         _logout = false;

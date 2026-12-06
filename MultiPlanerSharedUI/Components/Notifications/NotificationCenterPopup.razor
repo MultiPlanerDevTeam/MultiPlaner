@@ -1,0 +1,180 @@
+@using MultiPlanerSharedModels.Contracts.Notifications
+@inject NotificationClientService Notifications
+@inject NavigationManager Nav
+@implements IDisposable
+
+<Popup Title="Notifications" IsVisible="IsVisible" OnClose="OnClose">
+    <div class="notif-center">
+        <div class="notif-toolbar">
+            <span class="notif-summary">
+                @(Notifications.UnreadCount == 0 ? "All caught up" : $"{Notifications.UnreadCount} unread")
+            </span>
+            <div class="notif-toolbar-actions">
+                @if (Notifications.UnreadCount > 0) {
+                    <button type="button" class="btn-main btn-cancel notif-mark-all" disabled="@_busy"
+                            @onclick="MarkAllReadAsync">
+                        Mark all as read
+                    </button>
+                }
+                @if (Notifications.RecentItems.Count > 0) {
+                    <button type="button" class="btn-main btn-cancel" disabled="@_busy"
+                            @onclick="ClearAllAsync">
+                        Clear all
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (_loading) {
+            <LoadingSpinner/>
+        }
+        else if (_error is not null) {
+            <p class="form-error" role="alert">@_error</p>
+        }
+        else if (Notifications.RecentItems.Count == 0) {
+            <p class="notif-empty">No notifications yet.</p>
+        }
+        else {
+            <ul class="notif-list">
+                @foreach (var item in Notifications.RecentItems) {
+                    <li class="notif-item @(item.IsRead ? "is-read" : "is-unread")" @key="item.Id">
+                        <button type="button" class="notif-item-btn" @onclick="() => OpenItemAsync(item)">
+                            <div class="notif-item-head">
+                                <span class="notif-category">@FormatCategory(item.Category)</span>
+                                <span class="notif-time">@FormatTime(item.CreatedAtUtc)</span>
+                            </div>
+                            <div class="notif-title">@item.Title</div>
+                            <div class="notif-body">@item.Body</div>
+                        </button>
+                        <button type="button" class="notif-delete-btn" disabled="@_busy"
+                                aria-label="Delete notification" title="Delete notification"
+                                @onclick="() => DeleteItemAsync(item.Id)">
+                            ×
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</Popup>
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private bool _wasVisible;
+    private bool _loading;
+    private bool _busy;
+    private string? _error;
+
+    protected override void OnInitialized() {
+        Notifications.OnStateChanged += HandleChanged;
+    }
+
+    protected override async Task OnParametersSetAsync() {
+        var opening = IsVisible && !_wasVisible;
+        _wasVisible = IsVisible;
+        if (opening) {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync() {
+        _loading = true;
+        _error = null;
+        try {
+            await Notifications.RefreshAsync(1, 30);
+        }
+        catch (ApiException ex) {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException) {
+            _error = "Could not load notifications.";
+        }
+        finally {
+            _loading = false;
+        }
+    }
+
+    private async Task MarkAllReadAsync() {
+        _busy = true;
+        _error = null;
+        try {
+            await Notifications.MarkAllReadAsync();
+        }
+        catch (ApiException ex) {
+            _error = ex.Message;
+        }
+        finally {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteItemAsync(long id) {
+        _busy = true;
+        _error = null;
+        try {
+            await Notifications.DeleteAsync(id);
+        }
+        catch (ApiException ex) {
+            _error = ex.Message;
+        }
+        finally {
+            _busy = false;
+        }
+    }
+
+    private async Task ClearAllAsync() {
+        _busy = true;
+        _error = null;
+        try {
+            await Notifications.DeleteAllAsync();
+        }
+        catch (ApiException ex) {
+            _error = ex.Message;
+        }
+        finally {
+            _busy = false;
+        }
+    }
+
+    private async Task OpenItemAsync(NotificationResponse item) {
+        try {
+            if (!item.IsRead) {
+                await Notifications.MarkReadAsync(item.Id);
+            }
+        }
+        catch {
+            // Still navigate even if marking read fails transiently.
+        }
+
+        await OnClose.InvokeAsync();
+        if (!string.IsNullOrWhiteSpace(item.ActionUrl)) {
+            Nav.NavigateTo(item.ActionUrl);
+        }
+    }
+
+    private void HandleChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private static string FormatCategory(NotificationCategory cat) => cat switch {
+        NotificationCategory.Event => "Event",
+        NotificationCategory.EventReminder => "Reminder",
+        NotificationCategory.Poll => "Poll",
+        NotificationCategory.Membership => "Membership",
+        NotificationCategory.Room => "Room",
+        _ => "Update"
+    };
+
+    private static string FormatTime(DateTimeOffset createdAtUtc) {
+        var diff = DateTimeOffset.UtcNow - createdAtUtc;
+        if (diff.TotalMinutes < 1) return "Just now";
+        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours}h ago";
+        if (diff.TotalDays < 7) return $"{(int)diff.TotalDays}d ago";
+        return createdAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+    }
+
+    public void Dispose() {
+        Notifications.OnStateChanged -= HandleChanged;
+    }
+}

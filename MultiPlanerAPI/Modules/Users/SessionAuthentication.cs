@@ -40,7 +40,11 @@ public static class SessionAuthentication
             {
                 options.User.RequireUniqueEmail = true;
                 options.User.AllowedUserNameCharacters = null!;
+                options.Password.RequireDigit = true;
                 options.Password.RequiredLength = PasswordLimits.MinLength;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireNonAlphanumeric = true;
+                options.Password.RequireUppercase = true;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.AllowedForNewUsers = true;
@@ -106,6 +110,21 @@ public static class SessionAuthentication
     }
 }
 
+public abstract class ApiCookieAuthenticationEvents : CookieAuthenticationEvents
+{
+    public override Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    }
+
+    public override Task RedirectToAccessDenied(RedirectContext<CookieAuthenticationOptions> context)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>
 /// Validates user cookies against a cached SecurityStamp without regenerating ClaimsPrincipal
 /// or renewing/re-encrypting the cookie on every request.
@@ -113,7 +132,7 @@ public static class SessionAuthentication
 public sealed class UserCookieEvents(
     AppDbContext db,
     SessionValidationCache cache,
-    IOptions<IdentityOptions> identityOptions) : CookieAuthenticationEvents
+    IOptions<IdentityOptions> identityOptions) : ApiCookieAuthenticationEvents
 {
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
@@ -146,24 +165,12 @@ public sealed class UserCookieEvents(
         context.RejectPrincipal();
         await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
     }
-
-    public override Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)
-    {
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        return Task.CompletedTask;
-    }
-
-    public override Task RedirectToAccessDenied(RedirectContext<CookieAuthenticationOptions> context)
-    {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return Task.CompletedTask;
-    }
 }
 
 public sealed class GuestCookieEvents(
     AppDbContext db,
     TimeProvider clock,
-    SessionValidationCache cache) : CookieAuthenticationEvents
+    SessionValidationCache cache) : ApiCookieAuthenticationEvents
 {
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
@@ -192,17 +199,5 @@ public sealed class GuestCookieEvents(
     {
         context.RejectPrincipal();
         await context.HttpContext.SignOutAsync(SessionAuthentication.GuestScheme);
-    }
-
-    public override Task RedirectToLogin(RedirectContext<CookieAuthenticationOptions> context)
-    {
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        return Task.CompletedTask;
-    }
-
-    public override Task RedirectToAccessDenied(RedirectContext<CookieAuthenticationOptions> context)
-    {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return Task.CompletedTask;
     }
 }

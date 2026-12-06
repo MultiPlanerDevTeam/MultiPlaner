@@ -2,6 +2,7 @@
 @using Microsoft.JSInterop
 @using MultiPlanerSharedModels.Contracts.Auth
 @using MultiPlanerSharedModels.Contracts.Users
+@using MultiPlanerSharedUI.Components.Notifications
 @inject ApiClient Api
 @inject ApiAuthStateProvider Auth
 @inject ImageUploadService Images
@@ -9,7 +10,7 @@
 <Popup IsSettings="true" IsVisible="IsVisible" Title="Account settings" OnClose="Close">
     <div class="settings-layout">
         <nav class="settings-nav" aria-label="Account settings">
-            @foreach (var entry in new[] { (0, "Profile"), (1, "Password"), (2, "Appearance") }) {
+            @foreach (var entry in new[] { (0, "Profile"), (1, "Password"), (2, "Appearance"), (3, "Notifications") }) {
                 <button type="button" aria-current="@(_tab == entry.Item1 ? "page" : null)"
                         @onclick="() => SelectTab(entry.Item1)">@entry.Item2</button>
             }
@@ -76,8 +77,11 @@
                         </div>
                     </form>
                 }
-                else {
+                else if (_tab == 2) {
                     <ThemeEditor @ref="_themeEditor"/>
+                }
+                else {
+                    <NotificationSettingsTab/>
                 }
             }
             else if (_me != null) {

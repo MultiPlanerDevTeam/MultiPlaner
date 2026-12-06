@@ -9,6 +9,7 @@ using Microsoft.Maui.Controls.Hosting;
 using Microsoft.Maui.Devices;
 using Microsoft.Maui.Hosting;
 using Microsoft.Maui.Storage;
+using MultiPlanerApp.Services;
 using MultiPlanerSharedModels.Services;
 using MultiPlanerSharedUI.Services;
 
@@ -48,6 +49,20 @@ public static class MauiProgram
         // Serwisy domenowe
         builder.Services.AddScoped<RoomSelection>();
         builder.Services.AddScoped<ImageUploadService>();
+
+        // SignalR & powiadomienia
+        builder.Services.AddSingleton<IRealtimeTransportConfigurator, MauiRealtimeTransportConfigurator>();
+#if ANDROID
+        builder.Services.AddSingleton<IDeviceNotificationService, Platforms.Android.AndroidDeviceNotificationService>();
+#elif WINDOWS
+        builder.Services.AddSingleton<IDeviceNotificationService, Platforms.Windows.WindowsDeviceNotificationService>();
+#elif IOS
+        builder.Services.AddSingleton<IDeviceNotificationService, Platforms.iOS.StubDeviceNotificationService>();
+#elif MACCATALYST
+        builder.Services.AddSingleton<IDeviceNotificationService, Platforms.MacCatalyst.StubDeviceNotificationService>();
+#endif
+        builder.Services.AddSingleton<RealtimeService>();
+        builder.Services.AddSingleton<NotificationClientService>();
 #if DEBUG
         // Narzędzia developerskie
         builder.Services.AddBlazorWebViewDeveloperTools();

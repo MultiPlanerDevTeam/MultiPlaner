@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Users;
+using MultiPlanerSharedModels.Contracts.Realtime;
 using MultiPlanerSharedModels.Contracts.Rooms;
 
 namespace MultiPlanerAPI.Modules.Rooms;
@@ -12,23 +14,25 @@ public sealed class UserFolderService(
     AppDbContext db,
     CurrentActor actor,
     RoomMutationService mutations,
-    TimeProvider clock)
+    IRealtimeBroadcaster realtime)
 {
     public async Task<IReadOnlyList<UserFolderResponse>> ListAsync(CancellationToken ct)
     {
         var userId = actor.RequireUserId();
         var folders = await db.UserFolders.AsNoTracking().Where(f => f.OwnerUserId == userId).OrderBy(f => f.Name)
             .ToListAsync(ct);
-        var assignments = await db.UserFolderRooms.AsNoTracking().Where(a => a.OwnerUserId == userId).ToListAsync(ct);
-        return folders.Select(f =>
-            ToResponse(f, assignments.Where(a => a.FolderId == f.Id).Select(a => a.RoomId).ToArray())).ToArray();
+        var assignments = (await db.UserFolderRooms.AsNoTracking().Where(a => a.OwnerUserId == userId).ToListAsync(ct))
+            .ToLookup(a => a.FolderId, a => a.RoomId);
+        return folders.Select(f => ToResponse(f, assignments[f.Id].ToArray())).ToArray();
     }
 
     public async Task<UserFolderResponse> CreateAsync(CreateUserFolderRequest request, CancellationToken ct)
     {
-        var folder = new UserFolder { OwnerUserId = actor.RequireUserId(), Name = ValidName(request.Name) };
+        var userId = actor.RequireUserId();
+        var folder = new UserFolder { OwnerUserId = userId, Name = ValidName(request.Name) };
         db.UserFolders.Add(folder);
         await SaveAsync(ct);
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Folders, ct);
         return ToResponse(folder, []);
     }
 
@@ -44,10 +48,7 @@ public sealed class UserFolderService(
     public async Task<UserFolderResponse> UpdateAsync(int id, UpdateUserFolderRequest request, CancellationToken ct)
     {
         var folder = await RequireFolderAsync(id, ct);
-        if (!folder.RowVersion.AsSpan().SequenceEqual(request.RowVersion))
-        {
-            throw new ApiException(409, "concurrency_conflict", "Folder changed. Reload and retry.");
-        }
+        ApiException.RequireVersion(folder.RowVersion, request.RowVersion, "Folder changed. Reload and retry.");
 
         if (request.Name is not null)
         {
@@ -60,6 +61,7 @@ public sealed class UserFolderService(
         }
 
         await SaveAsync(ct);
+        await realtime.NotifyUserSyncedAsync(folder.OwnerUserId, RealtimeUserSyncAreas.Folders, ct);
         var rooms = await db.UserFolderRooms.Where(a => a.FolderId == id && a.OwnerUserId == folder.OwnerUserId)
             .Select(a => a.RoomId).ToArrayAsync(ct);
         return ToResponse(folder, rooms);
@@ -68,34 +70,32 @@ public sealed class UserFolderService(
     public async Task DeleteAsync(int id, CancellationToken ct)
     {
         var folder = await RequireFolderAsync(id, ct);
-        var assignments = await db.UserFolderRooms.Where(a => a.FolderId == id && a.OwnerUserId == folder.OwnerUserId)
-            .ToListAsync(ct);
-        db.UserFolderRooms.RemoveRange(assignments);
+        await db.UserFolderRooms
+            .Where(a => a.FolderId == id && a.OwnerUserId == folder.OwnerUserId)
+            .ExecuteDeleteAsync(ct);
         db.UserFolders.Remove(folder);
         await db.SaveChangesAsync(ct);
+        await realtime.NotifyUserSyncedAsync(folder.OwnerUserId, RealtimeUserSyncAreas.Folders, ct);
     }
 
-    public Task AssignAsync(int folderId, int roomId, CancellationToken ct)
+    public async Task AssignAsync(int folderId, int roomId, CancellationToken ct)
     {
-        return mutations.ExecuteAsync(roomId, async (operationDb, room) =>
+        var userId = await mutations.ExecuteAsReadableMemberAsync(roomId, async (operationDb, _, _) =>
         {
-            var userId = actor.RequireUserId();
-            var roomAccess = new RoomAccessService(operationDb, actor, clock);
-            await roomAccess.RequireMemberAsync(room, ct);
-            roomAccess.RequireReadable(room);
+            var uid = actor.RequireUserId();
 
             if (!await operationDb.UserFolders.AsNoTracking()
-                    .AnyAsync(f => f.Id == folderId && f.OwnerUserId == userId, ct))
+                    .AnyAsync(f => f.Id == folderId && f.OwnerUserId == uid, ct))
             {
                 throw new ApiException(404, "folder_not_found", "Folder not found.");
             }
 
             var assignment = await operationDb.UserFolderRooms.SingleOrDefaultAsync(
-                a => a.OwnerUserId == userId && a.RoomId == roomId, ct);
+                a => a.OwnerUserId == uid && a.RoomId == roomId, ct);
             if (assignment is null)
             {
                 operationDb.UserFolderRooms.Add(new UserFolderRoom
-                    { OwnerUserId = userId, RoomId = roomId, FolderId = folderId });
+                    { OwnerUserId = uid, RoomId = roomId, FolderId = folderId });
             }
             else
             {
@@ -111,8 +111,10 @@ public sealed class UserFolderService(
                 throw new ApiException(404, "folder_not_found", "Folder not found.");
             }
 
-            return true;
+            return uid;
         }, ct);
+
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Folders, ct);
     }
 
     public async Task UnassignAsync(int folderId, int roomId, CancellationToken ct)
@@ -127,6 +129,7 @@ public sealed class UserFolderService(
 
         db.UserFolderRooms.Remove(assignment);
         await db.SaveChangesAsync(ct);
+        await realtime.NotifyUserSyncedAsync(folder.OwnerUserId, RealtimeUserSyncAreas.Folders, ct);
     }
 
     private async Task<UserFolder> RequireFolderAsync(int id, CancellationToken ct)
@@ -140,8 +143,7 @@ public sealed class UserFolderService(
         var trimmed = name.Trim();
         if (trimmed.Length is < 2 or > 128)
         {
-            throw ApiException.Validation(new Dictionary<string, string[]>
-                { ["name"] = ["Folder name must contain 2–128 characters."] });
+            throw ApiException.Validation("name", "Folder name must contain 2–128 characters.");
         }
 
         return trimmed;

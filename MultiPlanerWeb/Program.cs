@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using MultiPlanerSharedModels.Services;
 using MultiPlanerSharedUI.Services;
 using MultiPlanerWeb;
+using MultiPlanerWeb.Services;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 
@@ -31,6 +32,10 @@ builder.Services.AddScoped<ThemeService>();
 // Domain Services
 builder.Services.AddScoped<ImageUploadService>();
 builder.Services.AddScoped<RoomSelection>();
+builder.Services.AddScoped<IRealtimeTransportConfigurator, WebRealtimeTransportConfigurator>();
+builder.Services.AddScoped<IDeviceNotificationService, WebDeviceNotificationService>();
+builder.Services.AddScoped<RealtimeService>();
+builder.Services.AddScoped<NotificationClientService>();
 var host = builder.Build();
 
 AppCulture.Apply();

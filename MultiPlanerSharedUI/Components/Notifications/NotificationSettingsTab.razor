@@ -1,0 +1,255 @@
+@using MultiPlanerSharedModels.Contracts.Notifications
+@inject NotificationClientService Notifications
+@inject IDeviceNotificationService DeviceNotifications
+
+<h3>Notifications</h3>
+
+@if (_loading) {
+    <LoadingSpinner/>
+}
+else if (_prefs is not null) {
+    @if (_error is not null) {
+        <p class="form-error" role="alert">@_error</p>
+    }
+    @if (_status is not null) {
+        <p role="status">@_status</p>
+    }
+
+    <form class="notif-settings-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        <section class="notif-settings-section">
+            <h4>Delivery channels</h4>
+            <label class="notif-toggle">
+                <input type="checkbox" @bind="_emailEnabled" disabled="@_busy"/>
+                <span>Email notifications</span>
+            </label>
+            <label class="notif-toggle">
+                <input type="checkbox" @bind="_webPushEnabled" disabled="@_busy"/>
+                <span>Browser push notifications</span>
+            </label>
+            <label class="notif-toggle">
+                <input type="checkbox" @bind="_mobilePushEnabled" disabled="@_busy"/>
+                <span>Mobile push notifications (Android)</span>
+            </label>
+            <label class="notif-toggle">
+                <input type="checkbox" @bind="_desktopEnabled" disabled="@_busy"/>
+                <span>Desktop notifications (Windows)</span>
+            </label>
+
+            @if (_deviceSupported) {
+                <div class="notif-device-row">
+                    <span class="settings-note">This device permission: <strong>@_permission</strong></span>
+                    <button type="button" class="btn-main btn-cancel" disabled="@_busy" @onclick="EnableThisDeviceAsync">
+                        Enable push on this device
+                    </button>
+                </div>
+            }
+        </section>
+
+        <section class="notif-settings-section">
+            <h4>Categories</h4>
+            <label class="notif-toggle">
+                <input type="checkbox" @bind="_notifyEvents" disabled="@_busy"/>
+                <span>Event created, updated, pinned, or deleted</span>
+            </label>
+            <label class="notif-toggle">
+                <input type="checkbox" @bind="_notifyReminders" disabled="@_busy"/>
+                <span>Upcoming event reminders</span>
+            </label>
+            <label class="notif-toggle">
+                <input type="checkbox" @bind="_notifyPolls" disabled="@_busy"/>
+                <span>New polls and closed poll results</span>
+            </label>
+            <label class="notif-toggle">
+                <input type="checkbox" @bind="_notifyMembership" disabled="@_busy"/>
+                <span>Room membership, role changes, and room archival</span>
+            </label>
+        </section>
+
+        <section class="notif-settings-section">
+            <h4>Event reminder lead time</h4>
+            <div class="form-group">
+                <label for="reminder-preset">Remind me before event starts</label>
+                <select id="reminder-preset" class="input-main" value="@_presetValue" @onchange="OnPresetChanged" disabled="@(_busy || !_notifyReminders)">
+                    <option value="0">Disabled</option>
+                    <option value="5">5 minutes before</option>
+                    <option value="15">15 minutes before</option>
+                    <option value="30">30 minutes before</option>
+                    <option value="60">1 hour before</option>
+                    <option value="120">2 hours before</option>
+                    <option value="1440">1 day before</option>
+                    <option value="custom">Custom (minutes)</option>
+                </select>
+            </div>
+            @if (_presetValue == "custom") {
+                <div class="form-group">
+                    <label for="reminder-custom">Custom minutes before start (1–10080)</label>
+                    <input id="reminder-custom" type="number" min="1" max="10080" class="input-main"
+                           @bind="_reminderMinutes" disabled="@(_busy || !_notifyReminders)"/>
+                </div>
+            }
+        </section>
+
+        <div class="settings-actions">
+            <button type="submit" class="btn-main btn-save" disabled="@_busy">
+                @(_busy ? "Saving…" : "Save preferences")
+            </button>
+            <button type="button" class="btn-main btn-cancel" disabled="@_busy" @onclick="SendTestAsync">
+                Send test notification
+            </button>
+        </div>
+    </form>
+}
+
+@code {
+    private static readonly HashSet<int> Presets = [0, 5, 15, 30, 60, 120, 1440];
+
+    private NotificationPreferencesResponse? _prefs;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private string? _status;
+
+    private bool _emailEnabled;
+    private bool _webPushEnabled;
+    private bool _mobilePushEnabled;
+    private bool _desktopEnabled;
+    private bool _notifyEvents;
+    private bool _notifyReminders;
+    private bool _notifyPolls;
+    private bool _notifyMembership;
+    private int _reminderMinutes = 15;
+    private string _presetValue = "15";
+
+    private bool _deviceSupported;
+    private string _permission = "default";
+
+    protected override async Task OnInitializedAsync() {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() {
+        _loading = true;
+        _error = null;
+        try {
+            _prefs = await Notifications.GetPreferencesAsync();
+            if (_prefs is not null) {
+                ApplyFrom(_prefs);
+            }
+
+            _deviceSupported = await DeviceNotifications.IsSupportedAsync();
+            _permission = await DeviceNotifications.GetPermissionStatusAsync();
+        }
+        catch (ApiException ex) {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException) {
+            _error = "Could not load notification preferences.";
+        }
+        finally {
+            _loading = false;
+        }
+    }
+
+    private void ApplyFrom(NotificationPreferencesResponse p) {
+        _emailEnabled = p.EmailEnabled;
+        _webPushEnabled = p.WebPushEnabled;
+        _mobilePushEnabled = p.MobilePushEnabled;
+        _desktopEnabled = p.DesktopNotificationsEnabled;
+        _notifyEvents = p.NotifyEvents;
+        _notifyReminders = p.NotifyEventReminders;
+        _notifyPolls = p.NotifyPolls;
+        _notifyMembership = p.NotifyMembership;
+        _reminderMinutes = p.EventReminderMinutesBefore;
+        _presetValue = Presets.Contains(p.EventReminderMinutesBefore)
+            ? p.EventReminderMinutesBefore.ToString()
+            : "custom";
+    }
+
+    private void OnPresetChanged(ChangeEventArgs e) {
+        var val = e.Value?.ToString() ?? "15";
+        _presetValue = val;
+        if (val != "custom" && int.TryParse(val, out var mins)) {
+            _reminderMinutes = mins;
+        }
+        else if (_reminderMinutes <= 0) {
+            _reminderMinutes = 15;
+        }
+    }
+
+    private async Task SaveAsync() {
+        if (_prefs is null) return;
+        _busy = true;
+        _error = null;
+        _status = null;
+        try {
+            var minutes = Math.Clamp(_reminderMinutes, 0, 10080);
+            var updated = await Notifications.UpdatePreferencesAsync(new UpdateNotificationPreferencesRequest {
+                EmailEnabled = _emailEnabled,
+                WebPushEnabled = _webPushEnabled,
+                MobilePushEnabled = _mobilePushEnabled,
+                DesktopNotificationsEnabled = _desktopEnabled,
+                NotifyEvents = _notifyEvents,
+                NotifyEventReminders = _notifyReminders,
+                NotifyPolls = _notifyPolls,
+                NotifyMembership = _notifyMembership,
+                EventReminderMinutesBefore = minutes,
+                RowVersion = _prefs.RowVersion
+            });
+            if (updated is not null) {
+                _prefs = updated;
+                ApplyFrom(updated);
+                _status = "Notification preferences saved.";
+            }
+        }
+        catch (ApiException ex) {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException) {
+            _error = "Could not save preferences.";
+        }
+        finally {
+            _busy = false;
+        }
+    }
+
+    private async Task EnableThisDeviceAsync() {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try {
+            var ok = await Notifications.EnableDevicePushAsync();
+            _permission = await DeviceNotifications.GetPermissionStatusAsync();
+            _status = ok
+                ? "Push notifications enabled on this device."
+                : "Push permission was not granted or push is not configured on the server.";
+        }
+        catch (ApiException ex) {
+            _error = ex.Message;
+        }
+        catch (Exception ex) {
+            _error = ex.Message;
+        }
+        finally {
+            _busy = false;
+        }
+    }
+
+    private async Task SendTestAsync() {
+        _busy = true;
+        _error = null;
+        _status = null;
+        try {
+            await Notifications.SendTestNotificationAsync();
+            _status = "Test notification sent across your enabled channels.";
+        }
+        catch (ApiException ex) {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException) {
+            _error = "Could not send test notification.";
+        }
+        finally {
+            _busy = false;
+        }
+    }
+}

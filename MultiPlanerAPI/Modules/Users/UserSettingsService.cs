@@ -2,15 +2,18 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Realtime;
+using MultiPlanerAPI.Modules.Rooms;
+using MultiPlanerSharedModels.Contracts.Realtime;
 using MultiPlanerSharedModels.Contracts.Users;
 
 namespace MultiPlanerAPI.Modules.Users;
 
 public sealed class UserSettingsService(
     AppDbContext db,
-    DbContextOptions<AppDbContext> options,
+    RoomMutationService mutations,
     CurrentActor actor,
-    TimeProvider clock)
+    IRealtimeBroadcaster realtime)
 {
     private static SavedThemeResponse BuiltIn(int id)
     {
@@ -37,23 +40,12 @@ public sealed class UserSettingsService(
     {
         var id = actor.RequireUserId();
         var rows = await db.SavedThemes.AsNoTracking().Where(t => t.UserId == id).OrderBy(t => t.Id).ToListAsync(ct);
-        return new[] { BuiltIn(-1), BuiltIn(-2) }.Concat(rows.Select(Map)).ToArray();
+        return [BuiltIn(-1), BuiltIn(-2), .. rows.Select(Map)];
     }
 
     private Task<T> Mutate<T>(Func<AppDbContext, int, Task<T>> operation, CancellationToken ct)
     {
-        return db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
-        {
-            await using var context = new AppDbContext(options, clock);
-            await using var tx = await context.Database.BeginTransactionAsync(ct);
-            var id = actor.RequireUserId();
-            await context.Users
-                .FromSqlInterpolated($"SELECT * FROM [dbo].[AspNetUsers] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {id}")
-                .SingleAsync(ct);
-            var result = await operation(context, id);
-            await tx.CommitAsync(ct);
-            return result;
-        });
+        return mutations.ExecuteForUserAsync(actor.RequireUserId(), (context, user) => operation(context, user.Id), ct);
     }
 
     public Task<SavedThemeResponse> SaveAsync(int? themeId, SaveThemeRequest request, CancellationToken ct)
@@ -63,15 +55,14 @@ public sealed class UserSettingsService(
             var name = request.Name.Trim();
             if (name.Length == 0)
             {
-                throw ApiException.Validation(new Dictionary<string, string[]>
-                    { ["name"] = ["Name cannot be blank."] });
+                throw ApiException.Validation("name", "Name cannot be blank.");
             }
 
             SavedTheme theme;
             if (themeId is { } id)
             {
                 theme = await Find(context, userId, id, ct);
-                Check(theme.RowVersion, request.RowVersion);
+                ApiException.RequireVersion(theme.RowVersion, request.RowVersion, "Theme changed. Reload and retry.");
                 context.Entry(theme).Property(t => t.UpdatedAtUtc).IsModified = true;
             }
             else
@@ -87,9 +78,10 @@ public sealed class UserSettingsService(
         }, ct);
     }
 
-    public Task<ThemeResponse> ApplyAsync(ApplyThemeRequest request, CancellationToken ct)
+    public async Task<ThemeResponse> ApplyAsync(ApplyThemeRequest request, CancellationToken ct)
     {
-        return Mutate(async (context, userId) =>
+        var userId = actor.RequireUserId();
+        var result = await Mutate(async (context, uid) =>
         {
             SavedThemeResponse chosen;
             if (request.ThemeId < 0)
@@ -98,16 +90,17 @@ public sealed class UserSettingsService(
             }
             else
             {
-                var row = await Find(context, userId, request.ThemeId, ct);
-                Check(row.RowVersion, request.RowVersion);
+                var row = await Find(context, uid, request.ThemeId, ct);
+                ApiException.RequireVersion(row.RowVersion, request.RowVersion, "Theme changed. Reload and retry.");
                 chosen = Map(row);
             }
 
-            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == userId, ct);
-            Check(active?.RowVersion ?? [], request.ActiveRowVersion);
+            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == uid, ct);
+            ApiException.RequireVersion(active?.RowVersion ?? [], request.ActiveRowVersion,
+                "Theme changed. Reload and retry.");
             if (active is null)
             {
-                active = new UserTheme { UserId = userId };
+                active = new UserTheme { UserId = uid };
                 context.UserThemes.Add(active);
             }
             else
@@ -120,15 +113,19 @@ public sealed class UserSettingsService(
             await context.SaveChangesAsync(ct);
             return new ThemeResponse(active.Palette, active.RowVersion, active.ActiveThemeId);
         }, ct);
+
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Theme, ct);
+        return result;
     }
 
-    public Task DeleteAsync(int themeId, byte[] version, CancellationToken ct)
+    public async Task DeleteAsync(int themeId, byte[] version, CancellationToken ct)
     {
-        return Mutate(async (context, userId) =>
+        var userId = actor.RequireUserId();
+        await Mutate(async (context, uid) =>
         {
-            var row = await Find(context, userId, themeId, ct);
-            Check(row.RowVersion, version);
-            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == userId, ct);
+            var row = await Find(context, uid, themeId, ct);
+            ApiException.RequireVersion(row.RowVersion, version, "Theme changed. Reload and retry.");
+            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == uid, ct);
             if (active?.ActiveThemeId == themeId)
             {
                 active.ActiveThemeId = -1;
@@ -139,20 +136,13 @@ public sealed class UserSettingsService(
             await context.SaveChangesAsync(ct);
             return true;
         }, ct);
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Theme, ct);
     }
 
     private static async Task<SavedTheme> Find(AppDbContext context, int userId, int id, CancellationToken ct)
     {
         return await context.SavedThemes.SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, ct)
                ?? throw new ApiException(404, "theme_not_found", "Theme not found or is protected.");
-    }
-
-    private static void Check(byte[] actual, byte[] expected)
-    {
-        if (!actual.AsSpan().SequenceEqual(expected))
-        {
-            throw new ApiException(409, "concurrency_conflict", "Theme changed. Reload and retry.");
-        }
     }
 
     private static SavedThemeResponse Map(SavedTheme t)
