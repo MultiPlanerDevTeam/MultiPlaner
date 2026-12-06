@@ -6,20 +6,24 @@
 
 <div class="header">
     <div class="date-controls-div">
-        <button type="button" class="action-button goback-btn" title="Back" @onclick="OnBack">
-            <img src="_content/MultiPlanerSharedUI/images/arrow-left.svg" alt="Back" class="action-button-img">
-        </button>
+        @if (!ReadOnly) {
+            <button type="button" class="action-button goback-btn" title="Back" @onclick="OnBack">
+                <img src="_content/MultiPlanerSharedUI/images/arrow-left.svg" alt="Back" class="action-button-img">
+            </button>
+        }
         <div class="date-controls">
             <div class="date-controls-date">@CurrentMonth.Year</div>
             <div class="date-controls-date">@CurrentMonth.ToString("MMMM")</div>
         </div>
         <div class="date-move">
-            <div class="action-button" @onclick="OnPreviousMonth"><img
+            <div class="action-button" @onclick="OnPreviousMonth">
+                <img
                     src="_content/MultiPlanerSharedUI/images/chevron-left.svg" alt="" class="action-button-img"></div>
             <div class="date-controls-today " @onclick="GoToToday">
                 Today
             </div>
-            <div class="action-button" @onclick="OnNextMonth"><img
+            <div class="action-button" @onclick="OnNextMonth">
+                <img
                     src="_content/MultiPlanerSharedUI/images/chevron-right.svg" alt="" class="action-button-img"></div>
         </div>
     </div>
@@ -42,11 +46,12 @@
                 <img src="_content/MultiPlanerSharedUI/images/settings.svg" alt="" class="action-button-img">
             </button>
         }
-        <button type="button" class="action-button" aria-label="Notifications" @onclick="OnNotifications">
-            <img src="_content/MultiPlanerSharedUI/images/@(NotificationsState ? "bell.svg" : "bell-off.svg")"
-                 alt="" class="action-button-img bell-btn">
-        </button>
-
+        @if (!ReadOnly) {
+            <button type="button" class="action-button" aria-label="Notifications" @onclick="OnNotifications">
+                <img src="_content/MultiPlanerSharedUI/images/@(NotificationsState ? "bell.svg" : "bell-off.svg")"
+                     alt="" class="action-button-img bell-btn">
+            </button>
+        }
         @if (_toast is not null) {
             <div class="header-toast @(_toastError ? "error" : "")" role="status">@_toast</div>
         }
@@ -65,7 +70,8 @@
     [Parameter] public EventCallback OnBack { get; set; }
     [Parameter] public EventCallback OnNotifications { get; set; }
     [Parameter] public bool NotificationsState { get; set; }
-
+    [Parameter] public bool ReadOnly { get; set; }
+    
     private bool _copying, _toastError;
     private string? _toast;
     private CancellationTokenSource? _toastCts;

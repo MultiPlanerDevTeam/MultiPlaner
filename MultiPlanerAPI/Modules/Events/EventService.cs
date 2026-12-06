@@ -613,7 +613,7 @@ public sealed class EventService(
         var ev = row.Event;
         var now = clock.GetUtcNow();
         var active = row.Room.ArchivedAtUtc is null && row.Room.ExpiresAtUtc > now;
-        var own = row.ViewerMemberId == ev.AuthorMemberId || row.Room.OwnerUserId == actor.UserId;
+        var own = actor.UserId is not null && (row.ViewerMemberId == ev.AuthorMemberId || row.Room.OwnerUserId == actor.UserId);
         var occurrenceDate = occurrence is { } occ
             ? occ.Date
             : RecurrenceExpander.FirstDate(ev,

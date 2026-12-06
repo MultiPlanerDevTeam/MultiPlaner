@@ -5,6 +5,7 @@
 @inject ApiClient Api
 @inject RealtimeService Realtime
 @using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.JSInterop
 @using MultiPlanerSharedModels.Contracts.Common
 @using MultiPlanerSharedModels.Contracts.Events
@@ -37,6 +38,7 @@
                         OnBack="GoBack"
                         OnNotifications="ToggleNotifications"
                         NotificationsState="_notificationsState"
+                        ReadOnly="_readOnly"
         />
         <div class="calendar-month">
             <CalendarGrid CurrentMonth="_month"
@@ -46,7 +48,9 @@
                           RangeStart="_rangeStart"
                           RangeEnd="_rangeEnd"
                           OnDayClicked="HandleDayClicked"
-                          OnAddEventOnDay="OpenQuickAdd"/>
+                          OnAddEventOnDay="OpenQuickAdd"
+                          ReadOnly="_readOnly"
+                          />
         </div>
         <CalendarEvents CurrentMonth="_month"
                         SelectedDate="_selectedDate"
@@ -56,7 +60,9 @@
                         IsAddingEvent="_isAddingEvent"
                         Events="_events"
                         RoomId="_loadedRoomId"
-                        OnChanged="LoadEventsAsync"/>
+                        OnChanged="LoadEventsAsync"
+                        ReadOnly="_readOnly"
+                        />
 
         @if (_roomData is not null && _rangeStart is not null && _rangeEnd is not null) {
             <AddEventForm IsVisible="_showAddForm"
@@ -86,14 +92,15 @@
             />
             <InformationPopup IsVisible="_isAddingEvent && _rangeEnd is null" Message="Adding event: Plese select two dates"
                               OnClose="CloseInformationPopup"/>
-            <PollsPopup IsVisible="_showPolls" Room="_roomData" OnClose="() => _showPolls = false"/>
+            <PollsPopup IsVisible="_showPolls" Room="_roomData" OnClose="() => _showPolls = false" ReadOnly="_readOnly"/>
+                        
         }
     }
 </div>
 
 @code {
     [Parameter] public int RoomId { get; set; }
-
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
     [Inject] private IJSRuntime JS { get; set; }
 
     private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
@@ -107,6 +114,7 @@
     private bool _showChat;
     private bool _showPolls;
     private bool _notificationsState = true;
+    private bool _readOnly;
     private byte[] _membershipRowVersion = [];
     private string? _errorMessage;
     private int _loadedRoomId;
@@ -120,6 +128,10 @@
     protected override void OnInitialized() {
         Realtime.OnRoomChanged += HandleRealtimeRoomChanged;
         Realtime.OnMemberRemoved += HandleRealtimeMemberRemoved;
+    }
+    protected override async Task OnInitializedAsync() {
+        if (AuthState is not null)
+            _readOnly = !(await AuthState).User.HasClaim("kind", "user");
     }
 
     protected override async Task OnParametersSetAsync() {
@@ -234,6 +246,7 @@
     }
 
     private async Task ToggleAdding() {
+        if (_readOnly) return;
         if (_isAddingEvent) {
             CancelAdding();
             return;
@@ -266,6 +279,7 @@
     }
 
     private void OpenQuickAdd(DateOnly day) {
+        if (_readOnly) return;
         _selectedDate = day;
         _isAddingEvent = false;
         _rangeStart = _rangeEnd = day;

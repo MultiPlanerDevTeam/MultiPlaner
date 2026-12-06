@@ -1,6 +1,6 @@
 @page "/events"
 @layout MainLayout
-@attribute [Authorize]
+@attribute [Authorize(Policy = "RegisteredUser")]
 @implements IDisposable
 @using System.Text.Json
 @using MultiPlanerSharedModels.Contracts.Common

@@ -1,5 +1,17 @@
 ﻿@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
 
-<ResponsiveShell IsAuthenticated="true">
+<ResponsiveShell IsAuthenticated="true" IsGuest="_isGuest">
     @Body
 </ResponsiveShell>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+    private bool _isGuest;
+
+    protected override async Task OnParametersSetAsync() {
+        if (AuthState is null) return;
+        var user = (await AuthState).User;
+        _isGuest = user.Identity?.IsAuthenticated == true && !user.HasClaim("kind", "user");
+    }
+}

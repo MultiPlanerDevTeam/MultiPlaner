@@ -5,7 +5,7 @@
 @implements IDisposable
 
 @layout MainLayout
-@attribute [Authorize]
+@attribute [Authorize(Policy = "RegisteredUser")]
 
 <div class="main-content main-content-rooms">
 

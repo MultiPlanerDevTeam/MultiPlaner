@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MultiPlanerAPI.Modules.Events;
+using MultiPlanerAPI.Modules.Users;
 using MultiPlanerSharedModels.Contracts.Common;
 using MultiPlanerSharedModels.Contracts.Events;
 
@@ -34,6 +35,7 @@ public sealed class EventsController(EventService events) : ControllerBase
 
     [HttpPost]
     [ProducesResponseType<EventResponse>(StatusCodes.Status201Created)]
+    [Authorize(Policy = SessionAuthentication.RegisteredUserPolicy)]
     public async Task<ActionResult<EventResponse>> Create(int roomId, CreateEventRequest request, CancellationToken ct)
     {
         var result = await events.CreateAsync(roomId, request, ct);
@@ -41,6 +43,7 @@ public sealed class EventsController(EventService events) : ControllerBase
     }
 
     [HttpPatch("{eventId:int}")]
+    [Authorize(Policy = SessionAuthentication.RegisteredUserPolicy)]
     [ProducesResponseType<EventResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<EventResponse>> Update(int roomId, int eventId,
         UpdateEventRequest request, CancellationToken ct)
@@ -49,6 +52,7 @@ public sealed class EventsController(EventService events) : ControllerBase
     }
 
     [HttpPut("{eventId:int}/pin")]
+    [Authorize(Policy = SessionAuthentication.RegisteredUserPolicy)]
     [ProducesResponseType<EventResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<EventResponse>> Pin(int roomId, int eventId,
         PinEventRequest request, CancellationToken ct)
@@ -57,6 +61,7 @@ public sealed class EventsController(EventService events) : ControllerBase
     }
 
     [HttpDelete("{eventId:int}")]
+    [Authorize(Policy = SessionAuthentication.RegisteredUserPolicy)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(int roomId, int eventId, [FromBody] EventVersionRequest request,
         CancellationToken ct)
@@ -66,6 +71,7 @@ public sealed class EventsController(EventService events) : ControllerBase
     }
 
     [HttpPost("{eventId:int}/occurrences/{date}/skip")]
+    [Authorize(Policy = SessionAuthentication.RegisteredUserPolicy)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> SkipOccurrence(
         int roomId, int eventId, DateOnly date, EventVersionRequest request, CancellationToken ct)

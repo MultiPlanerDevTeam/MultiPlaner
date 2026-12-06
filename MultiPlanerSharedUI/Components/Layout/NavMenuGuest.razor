@@ -1,0 +1,39 @@
+﻿@inject AuthService Auth
+@inject NavigationManager Nav
+@inject RealtimeService Realtime
+
+
+
+<div class="nav-links">
+    <div class="nav-items">
+        <button type="button" class="nav-item logout-btn" @onclick="OpenLogoutPopup">
+            <img src="_content/MultiPlanerSharedUI/images/power.svg" alt="" class="nav-item-img">
+            <div class="nav-text">Logout</div>
+        </button>
+    </div>
+</div>
+
+<ConfirmPopup IsVisible="_logout" Title="Logout" Message="Are you sure?" ConfirmText="Logout" OnConfirm="LogoutAsync" OnClose="OnCloseLogoutPopup"/>
+
+@code {
+    [Parameter] public EventCallback OnNavigate { get; set; }
+
+    private bool _logout;
+
+    private async Task LogoutAsync() {
+        await OnNavigate.InvokeAsync();
+        await Realtime.DisconnectAsync();
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("/", replace: true);
+    }
+    
+    private async Task OnCloseLogoutPopup() {
+        _logout = false;
+        await InvokeAsync(StateHasChanged);
+    }
+    private async Task OpenLogoutPopup() {
+        _logout = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+}
