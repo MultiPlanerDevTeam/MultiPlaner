@@ -99,6 +99,9 @@ public static class MauiProgram
 #endif
 
         var dynamicHandler = new DynamicBaseAddressHandler(serverAddress, innerHandler);
-        return new HttpClient(dynamicHandler);
+        return new HttpClient(dynamicHandler)
+        {
+            BaseAddress = DynamicBaseAddressHandler.PlaceholderBaseAddress
+        };
     }
 }
