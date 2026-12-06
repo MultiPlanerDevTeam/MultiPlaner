@@ -17,7 +17,7 @@
 
 .form-box {
     width: 25vw;
-    height: 40vh;
+    height: auto;
     min-height: 400px;
     min-width: 160px;
     display: flex;
@@ -438,4 +438,81 @@ input[type="password"]::-ms-reveal {
 
 .credits-promotor {
     font-size: 10px;
+}
+
+/* Server address configuration (MAUI client) */
+.server-config-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.08);
+    font-size: var(--font-size-small);
+}
+
+.server-config-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.server-config-label {
+    font-weight: 600;
+    opacity: 0.8;
+    flex-shrink: 0;
+}
+
+.server-config-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.server-config-missing {
+    color: #d9534f;
+    font-weight: 600;
+}
+
+.server-config-toggle {
+    background: transparent;
+    border: 1px solid currentColor;
+    color: inherit;
+    border-radius: 8px;
+    padding: 0.2rem 0.55rem;
+    font-size: var(--font-size-small);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.server-editor {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.server-editor-compact {
+    padding: 0.75rem;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.06);
+    margin-bottom: 0.25rem;
+}
+
+.server-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.server-editor-status {
+    font-size: var(--font-size-small);
+    color: #2e8540;
+    font-weight: 600;
+    margin: 0;
 }

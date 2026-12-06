@@ -1,0 +1,71 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: multiplaner-sqlserver
+    restart: unless-stopped
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=${SA_PASSWORD:?Set SA_PASSWORD in .env.api}
+      # Express is free for production use (up to 10 GB DB). Use Standard/Enterprise if licensed.
+      - MSSQL_PID=${MSSQL_PID:-Express}
+    volumes:
+      - multiplaner_sql_data:/var/opt/mssql
+    networks:
+      - multiplaner_api_net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q \"SELECT 1\" || exit 1"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+
+  api:
+    build:
+      context: .
+      dockerfile: MultiPlanerAPI/Dockerfile
+    image: multiplaner-api:latest
+    container_name: multiplaner-api
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    ports:
+      - "${API_BIND_HOST:-127.0.0.1}:${API_PORT:-8080}:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__DefaultConnection=Server=sqlserver,1433;Database=${DB_NAME:-MultiPlanerSQLDb};User Id=sa;Password=${SA_PASSWORD:?Set SA_PASSWORD in .env.api};TrustServerCertificate=True;MultipleActiveResultSets=true
+      - Database__MigrateOnStartup=${DATABASE_MIGRATE_ON_STARTUP:-true}
+      - ReverseProxy__TrustForwardedHeaders=true
+      - DataProtection__KeysPath=/app/keys
+      - DataProtection__CertificatePath=/app/certs/dataprotection.pfx
+      - DataProtection__CertificatePassword=${DATA_PROTECTION_CERT_PASSWORD:?Set DATA_PROTECTION_CERT_PASSWORD in .env.api}
+      - Storage__AvatarRoot=/app/data/avatars
+      - Storage__CoverRoot=/app/data/room-covers
+      - Cors__AllowedOrigins__0=${CORS_ALLOWED_ORIGIN:?Set CORS_ALLOWED_ORIGIN in .env.api}
+      - Invitations__PublicWebBaseUrl=${PUBLIC_WEB_BASE_URL:?Set PUBLIC_WEB_BASE_URL in .env.api}
+      - PasswordReset__PublicWebBaseUrl=${PUBLIC_WEB_BASE_URL:?Set PUBLIC_WEB_BASE_URL in .env.api}
+      - Email__Smtp__Host=${SMTP_HOST:-}
+      - Email__Smtp__Port=${SMTP_PORT:-587}
+      - Email__Smtp__EnableSsl=${SMTP_ENABLE_SSL:-true}
+      - Email__Smtp__From=${SMTP_FROM:-}
+      - Email__Smtp__User=${SMTP_USER:-}
+      - Email__Smtp__Password=${SMTP_PASSWORD:-}
+    volumes:
+      - multiplaner_api_data:/app/data
+      - multiplaner_api_keys:/app/keys
+      - ./deploy/certs/dataprotection.pfx:/app/certs/dataprotection.pfx:ro
+    networks:
+      - multiplaner_api_net
+
+volumes:
+  multiplaner_sql_data:
+  multiplaner_api_data:
+  multiplaner_api_keys:
+
+networks:
+  multiplaner_api_net:
+    driver: bridge

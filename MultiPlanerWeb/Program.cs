@@ -13,9 +13,17 @@ builder.RootComponents.Add<Routes>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
 // HttpClient to API (with cookies)
+var configuredApiBaseUrl = builder.Configuration["Api:BaseUrl"];
+var apiBaseUrl = string.IsNullOrWhiteSpace(configuredApiBaseUrl)
+    ? "https://localhost:7157/"
+    : $"{configuredApiBaseUrl.TrimEnd('/')}/";
+
+var apiBaseUri = new Uri(apiBaseUrl);
+builder.Services.AddSingleton<IServerAddressService>(new FixedServerAddressService(apiBaseUri));
+
 builder.Services.AddScoped<BrowserCredentialsHandler>();
 builder.Services.AddHttpClient("api", c =>
-        c.BaseAddress = new Uri("https://localhost:7157/"))
+        c.BaseAddress = apiBaseUri)
     .AddHttpMessageHandler<BrowserCredentialsHandler>();
 builder.Services.AddScoped(sp =>
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("api"));

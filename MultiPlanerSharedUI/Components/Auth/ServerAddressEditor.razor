@@ -1,0 +1,96 @@
+@inject IServerAddressService ServerAddress
+
+<div class="server-editor @(Compact ? "server-editor-compact" : "")">
+    <div class="form-group">
+        <label for="@_inputId">Server URL</label>
+        <input id="@_inputId"
+               type="url"
+               class="@(Compact ? "auth-input" : "input-main")"
+               @bind="_urlInput"
+               @bind:event="oninput"
+               disabled="@_busy"
+               placeholder="https://api.example.com"
+               autocomplete="url"
+               spellcheck="false"/>
+    </div>
+
+    @if (!Compact && ServerAddress.CurrentBaseUri is not null) {
+        <p class="settings-note">Current server: <strong>@ServerAddress.CurrentBaseUri.ToString().TrimEnd('/')</strong></p>
+    }
+    @if (!Compact) {
+        <p class="settings-note">
+            The app verifies <code>GET /health</code> over HTTPS before saving. Changing the server signs out the current session.
+        </p>
+    }
+
+    @if (_error is not null) {
+        <p class="@(Compact ? "error" : "form-error")" role="alert">@_error</p>
+    }
+    @if (_status is not null) {
+        <p class="server-editor-status" role="status">@_status</p>
+    }
+
+    <div class="server-editor-actions">
+        <button type="button"
+                class="btn-main btn-save"
+                disabled="@(_busy || string.IsNullOrWhiteSpace(_urlInput))"
+                @onclick="SaveAsync">
+            @(_busy ? "Testing connection…" : "Save & connect")
+        </button>
+
+        @if (ServerAddress.DefaultBaseUri is not null && ServerAddress.IsCustomOverride) {
+            <button type="button"
+                    class="btn-main btn-cancel"
+                    disabled="@_busy"
+                    @onclick="ResetAsync">
+                Reset to default
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private readonly string _inputId = $"server-url-{Guid.NewGuid():N}";
+    private string _urlInput = string.Empty;
+    private string? _error;
+    private string? _status;
+    private bool _busy;
+
+    protected override void OnInitialized() {
+        _urlInput = ServerAddress.CurrentBaseUri?.ToString().TrimEnd('/') ?? string.Empty;
+    }
+
+    private async Task SaveAsync() {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        _status = null;
+
+        try {
+            var result = await ServerAddress.TestAndSaveAsync(_urlInput);
+            if (!result.Succeeded) {
+                _error = result.Error ?? "Could not connect to the server.";
+                return;
+            }
+
+            _urlInput = result.ResolvedUri?.ToString().TrimEnd('/') ?? _urlInput.Trim();
+            _status = "Connected and saved.";
+            await OnChanged.InvokeAsync();
+        }
+        finally {
+            _busy = false;
+        }
+    }
+
+    private async Task ResetAsync() {
+        if (_busy) return;
+        _error = null;
+        ServerAddress.ResetToDefault();
+        _urlInput = ServerAddress.CurrentBaseUri?.ToString().TrimEnd('/') ?? string.Empty;
+        _status = "Restored default server address.";
+        await OnChanged.InvokeAsync();
+    }
+}

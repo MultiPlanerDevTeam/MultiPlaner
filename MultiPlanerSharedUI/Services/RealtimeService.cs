@@ -7,6 +7,7 @@ namespace MultiPlanerSharedUI.Services;
 public sealed class RealtimeService : IAsyncDisposable
 {
     private readonly HttpClient _http;
+    private readonly IServerAddressService _serverAddress;
     private readonly ApiAuthStateProvider _authState;
     private readonly IRealtimeTransportConfigurator _transportConfigurator;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -26,13 +27,21 @@ public sealed class RealtimeService : IAsyncDisposable
 
     public RealtimeService(
         HttpClient http,
+        IServerAddressService serverAddress,
         ApiAuthStateProvider authState,
         IRealtimeTransportConfigurator transportConfigurator)
     {
         _http = http;
+        _serverAddress = serverAddress;
         _authState = authState;
         _transportConfigurator = transportConfigurator;
         _authState.AuthenticationStateChanged += HandleAuthStateChanged;
+        _serverAddress.ServerAddressChanged += HandleServerAddressChanged;
+    }
+
+    private void HandleServerAddressChanged(Uri? newUri)
+    {
+        _ = DisconnectAsync();
     }
 
     private void HandleAuthStateChanged(Task<AuthenticationState> stateTask)
@@ -86,7 +95,8 @@ public sealed class RealtimeService : IAsyncDisposable
                 return;
             }
 
-            var baseUri = _http.BaseAddress ?? throw new InvalidOperationException("HttpClient.BaseAddress is not configured.");
+            var baseUri = _serverAddress.CurrentBaseUri ?? _http.BaseAddress
+                ?? throw new InvalidOperationException("Server address is not configured.");
             var hubUri = new Uri(baseUri, "hubs/multiplaner");
 
             var connection = new HubConnectionBuilder()
@@ -206,6 +216,7 @@ public sealed class RealtimeService : IAsyncDisposable
         if (_disposed) return;
         _disposed = true;
         _authState.AuthenticationStateChanged -= HandleAuthStateChanged;
+        _serverAddress.ServerAddressChanged -= HandleServerAddressChanged;
         await DisconnectAsync();
         _gate.Dispose();
     }

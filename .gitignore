@@ -23,6 +23,12 @@
 # Local configuration and test output (migration source files stay in Git)
 .env
 .env.local
+.env.api
+.env.web
+deploy/certs/
+*.pfx
+*.keystore
+*.jks
 **/TestResults/
 MultiPlanerAPI/.data-protection-keys/
 MultiPlanerAPI/data/
