@@ -8,7 +8,7 @@
 @inject RealtimeService Realtime
 @implements IDisposable
 @layout MainLayout
-@attribute [Authorize]
+@attribute [Authorize(Policy = "RegisteredUser")]
 
 <div class="main-content main-content-rooms">
     <div class="folder-name">@_folderName</div>

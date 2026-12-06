@@ -46,7 +46,7 @@
     }
 
     <div class="poll-actions">
-        @if (Data.Permissions.CanVote) {
+        @if (Data.Permissions.CanVote && !ReadOnly) {
             <button type="button" class="btn-main btn-save" disabled="@(_busy || !CanSubmit)" @onclick="VoteAsync">
                 @(Data.MyOptionIds.Count > 0 ? "Change vote" : "Vote")
             </button>
@@ -56,17 +56,17 @@
                 </button>
             }
         }
-        @if (Data.Permissions.CanEdit) {
+        @if (Data.Permissions.CanEdit && !ReadOnly) {
             <button type="button" class="btn-main btn-cancel" disabled="@_busy"
                     @onclick="() => OnEdit.InvokeAsync(Data)">Edit
             </button>
         }
-        @if (Data.Permissions.CanClose) {
+        @if (Data.Permissions.CanClose && !ReadOnly) {
             <button type="button" class="btn-main btn-cancel" disabled="@_busy" @onclick="() => _confirmClose = true">
                 Close voting
             </button>
         }
-        @if (Data.Permissions.CanDelete) {
+        @if (Data.Permissions.CanDelete && !ReadOnly) {
             <button type="button" class="btn-main btn-danger" disabled="@_busy" @onclick="() => _confirmDelete = true">
                 Delete
             </button>
@@ -90,7 +90,7 @@
     [Parameter] public EventCallback<int> OnDeleted { get; set; }
     [Parameter] public EventCallback<PollResponse> OnEdit { get; set; }
     [Parameter] public EventCallback OnReload { get; set; }
-
+    [Parameter] public bool ReadOnly { get; set; }
     private HashSet<int> _selected = new();
     private PollResponse? _seen;
     private bool _busy, _confirmClose, _confirmDelete;

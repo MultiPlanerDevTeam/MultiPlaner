@@ -5,6 +5,9 @@
     min-height: 100dvh;
     height: 100dvh;
 }
+.app-layout-guest { 
+    display:block; 
+}
 
 .main-content {
     display: flex;

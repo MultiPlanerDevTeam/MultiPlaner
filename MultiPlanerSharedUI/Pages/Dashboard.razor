@@ -8,13 +8,12 @@
 @using MultiPlanerSharedUI.Components.Dashboard
 @using MultiPlanerSharedUI.Components.Events
 @using MultiPlanerSharedUI.Components.Rooms
-@attribute [Authorize]
 @implements IDisposable
 @inject ApiClient Api
 @inject NavigationManager Nav
 @inject RealtimeService Realtime
 @layout MainLayout
-@attribute [Authorize]
+@attribute [Authorize(Policy = "RegisteredUser")]
 
 
 <div class="main-content-dashboard">
