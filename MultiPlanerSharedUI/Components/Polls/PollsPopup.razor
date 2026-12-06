@@ -1,7 +1,10 @@
 ﻿@using MultiPlanerSharedModels.Contracts.Common
 @using MultiPlanerSharedModels.Contracts.Polls
+@using MultiPlanerSharedModels.Contracts.Realtime
 @using MultiPlanerSharedModels.Contracts.Rooms
 @inject ApiClient Api
+@inject RealtimeService Realtime
+@implements IDisposable
 
 <Popup Title="@(_form ? _editing is null ? "New poll" : "Edit poll" : "Polls")"
        IsVisible="IsVisible" OnClose="HandleClose" IsLarge="true">
@@ -72,6 +75,20 @@
 
     private void CloseDetail() {
         _openId = null;
+    }
+
+    protected override void OnInitialized() {
+        Realtime.OnRoomChanged += HandleRealtimeRoomChanged;
+    }
+
+    private void HandleRealtimeRoomChanged(RoomChangeEvent ev) {
+        if (IsVisible && !_form && ev.RoomId == Room.Id && ev.EntityType == RealtimeEntityTypes.Poll) {
+            _ = InvokeAsync(LoadAsync);
+        }
+    }
+
+    public void Dispose() {
+        Realtime.OnRoomChanged -= HandleRealtimeRoomChanged;
     }
 
     protected override async Task OnParametersSetAsync() {

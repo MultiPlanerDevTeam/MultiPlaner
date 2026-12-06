@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Rooms;
+using MultiPlanerSharedModels.Contracts.Realtime;
 
 namespace MultiPlanerAPI.Modules.Users;
 
@@ -10,20 +12,24 @@ public sealed class AvatarService(
     RoomMutationService mutations,
     CurrentActor actor,
     TimeProvider clock,
-    AvatarStorage storage)
+    AvatarStorage storage,
+    IRealtimeBroadcaster realtime)
 {
     public const long MaxBytes = 5 * 1024 * 1024;
 
-    public Task SaveAsync(IFormFile file, CancellationToken ct)
+    public async Task SaveAsync(IFormFile file, CancellationToken ct)
     {
-        actor.RequireUserId();
-        return storage.SaveValidatedImageAsync(
+        var userId = actor.RequireUserId();
+        await storage.SaveValidatedImageAsync(
             file, MaxBytes, "Avatar must be between 1 byte and 5 MB.", "Use JPEG, PNG or WebP.", ReplaceAsync, ct);
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Profile, ct);
     }
 
     public async Task DeleteAsync(CancellationToken ct)
     {
+        var userId = actor.RequireUserId();
         storage.Delete(await ReplaceAsync(null, null, ct));
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Profile, ct);
     }
 
     public async Task<(Stream Stream, string Type)> OpenAsync(int userId, CancellationToken ct)
@@ -71,6 +77,4 @@ public sealed class AvatarService(
         userId is null ? null
         : storageKey is not null ? $"/api/users/{userId}/avatar?v={storageKey}"
         : fallbackUrl;
-
-    internal static string? DetectType(ReadOnlySpan<byte> h) => LocalFileStorage.DetectImageType(h);
 }

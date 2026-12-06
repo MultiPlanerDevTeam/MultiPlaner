@@ -1,7 +1,10 @@
 ﻿@using MultiPlanerSharedModels.Contracts.Common
+@using MultiPlanerSharedModels.Contracts.Realtime
 @using MultiPlanerSharedModels.Contracts.Rooms
 @using MultiPlanerSharedUI.Components.User
 @inject ApiClient Api
+@inject RealtimeService Realtime
+@implements IDisposable
 <Popup IsSettings="true" Title="Calendar members" IsVisible="IsVisible" OnClose="OnClose">
     <div class="settings-content">
         @if (_error != null) {
@@ -56,6 +59,20 @@
     private int _page = 1, _total, _roomId;
     private bool _wasVisible, _busy;
     private string? _error;
+
+    protected override void OnInitialized() {
+        Realtime.OnRoomChanged += HandleRealtimeRoomChanged;
+    }
+
+    private void HandleRealtimeRoomChanged(RoomChangeEvent ev) {
+        if (IsVisible && ev.RoomId == Room.Id && ev.EntityType == RealtimeEntityTypes.Member) {
+            _ = InvokeAsync(() => Run(Load));
+        }
+    }
+
+    public void Dispose() {
+        Realtime.OnRoomChanged -= HandleRealtimeRoomChanged;
+    }
 
     protected override async Task OnParametersSetAsync() {
         var load = IsVisible && (!_wasVisible || _roomId != Room.Id);

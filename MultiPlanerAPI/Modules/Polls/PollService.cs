@@ -3,9 +3,14 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Notifications;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Rooms;
+using MultiPlanerAPI.Modules.Users;
 using MultiPlanerSharedModels.Contracts.Common;
+using MultiPlanerSharedModels.Contracts.Notifications;
 using MultiPlanerSharedModels.Contracts.Polls;
+using MultiPlanerSharedModels.Contracts.Realtime;
 
 namespace MultiPlanerAPI.Modules.Polls;
 
@@ -13,7 +18,10 @@ public sealed class PollService(
     AppDbContext db,
     RoomMutationService mutations,
     TimeProvider clock,
-    RoomAccessService access)
+    RoomAccessService access,
+    CurrentActor actor,
+    IRealtimeBroadcaster realtime,
+    INotificationPublisher notifications)
 {
     private const int MaxOptions = 10;
 
@@ -52,6 +60,17 @@ public sealed class PollService(
             return (Poll: poll, Room: room, Member: member);
         }, ct);
 
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Poll, "created", result.Poll.Id, result.Member.Id, ct);
+        await notifications.PublishToRoomAsync(new RoomNotificationRequest(
+            roomId,
+            NotificationCategory.Poll,
+            $"New poll in {result.Room.Name}",
+            $"{result.Member.DisplayName} asked: \"{result.Poll.Question}\"",
+            EntityId: result.Poll.Id,
+            ActionUrl: $"/calendar/{roomId}",
+            ExcludeUserId: actor.UserId,
+            RoomName: result.Room.Name), ct);
+
         return (await BuildAsync(db, [result.Poll], result.Room, result.Member, ct))[0];
     }
 
@@ -76,13 +95,12 @@ public sealed class PollService(
         };
 
         var count = await query.CountAsync(ct);
-        var offset = (long)(page.Page - 1) * page.PageSize;
-        if (offset > int.MaxValue)
+        if (!page.TryGetOffset(out var offset))
         {
             return new PagedResponse<PollResponse>([], count, page.Page, page.PageSize);
         }
 
-        var polls = await WithOptions(query.OrderByDescending(p => p.Id)).Skip((int)offset).Take(page.PageSize)
+        var polls = await WithOptions(query.OrderByDescending(p => p.Id)).Skip(offset).Take(page.PageSize)
             .ToListAsync(ct);
         return new PagedResponse<PollResponse>(await BuildAsync(db, polls, room, viewer, ct), count, page.Page,
             page.PageSize);
@@ -153,6 +171,7 @@ public sealed class PollService(
             return (Poll: poll, Room: room, Member: member);
         }, ct);
 
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Poll, "updated", result.Poll.Id, result.Member.Id, ct);
         return (await BuildAsync(db, [result.Poll], result.Room, result.Member, ct))[0];
     }
 
@@ -162,28 +181,46 @@ public sealed class PollService(
         {
             var poll = await LockForManageAsync(context, room, member, roomId, pollId, true, ct);
             var now = clock.GetUtcNow();
+            var closedNow = false;
             if (poll.GetClosedAtUtc(now) is null)
             {
                 poll.ClosedAtUtc = now;
                 await context.SaveChangesAsync(ct);
+                closedNow = true;
             }
 
-            return (Poll: poll, Room: room, Member: member);
+            return (Poll: poll, Room: room, Member: member, ClosedNow: closedNow);
         }, ct);
+
+        if (result.ClosedNow)
+        {
+            await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Poll, "closed", result.Poll.Id, result.Member.Id, ct);
+            await notifications.PublishToRoomAsync(new RoomNotificationRequest(
+                roomId,
+                NotificationCategory.Poll,
+                $"Poll closed in {result.Room.Name}",
+                $"Voting ended for \"{result.Poll.Question}\". Check the results!",
+                EntityId: result.Poll.Id,
+                ActionUrl: $"/calendar/{roomId}",
+                ExcludeUserId: actor.UserId,
+                RoomName: result.Room.Name), ct);
+        }
 
         return (await BuildAsync(db, [result.Poll], result.Room, result.Member, ct))[0];
     }
 
-    public Task DeleteAsync(int roomId, int pollId, CancellationToken ct)
+    public async Task DeleteAsync(int roomId, int pollId, CancellationToken ct)
     {
-        return mutations.ExecuteAsMemberAsync(roomId, async (context, room, member) =>
+        var memberId = await mutations.ExecuteAsMemberAsync(roomId, async (context, room, member) =>
         {
             await LockForManageAsync(context, room, member, roomId, pollId, false, ct);
             await context.PollVotes.Where(v => v.PollId == pollId).ExecuteDeleteAsync(ct);
             await context.PollOptions.Where(o => o.PollId == pollId).ExecuteDeleteAsync(ct);
             await context.Polls.Where(p => p.Id == pollId && p.RoomId == roomId).ExecuteDeleteAsync(ct);
-            return true;
+            return member.Id;
         }, ct);
+
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Poll, "deleted", pollId, memberId, ct);
     }
 
     public async Task<PollResponse> VoteAsync(int roomId, int pollId, VotePollRequest request, CancellationToken ct)
@@ -241,6 +278,7 @@ public sealed class PollService(
             return (Poll: poll, Room: room, Member: member);
         }, ct);
 
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Poll, "voted", result.Poll.Id, result.Member.Id, ct);
         return (await BuildAsync(db, [result.Poll], result.Room, result.Member, ct))[0];
     }
 

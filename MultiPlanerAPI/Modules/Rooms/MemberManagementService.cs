@@ -1,11 +1,20 @@
 using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Infrastructure;
+using MultiPlanerAPI.Modules.Notifications;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Users;
+using MultiPlanerSharedModels.Contracts.Notifications;
+using MultiPlanerSharedModels.Contracts.Realtime;
 using MultiPlanerSharedModels.Contracts.Rooms;
 
 namespace MultiPlanerAPI.Modules.Rooms;
 
-public sealed class MemberManagementService(RoomMutationService mutations, CurrentActor actor, TimeProvider clock)
+public sealed class MemberManagementService(
+    RoomMutationService mutations,
+    CurrentActor actor,
+    TimeProvider clock,
+    IRealtimeBroadcaster realtime,
+    INotificationPublisher notifications)
 {
     public Task ChangeRoleAsync(int roomId, int memberId, ChangeMemberRoleRequest request, CancellationToken ct)
     {
@@ -17,9 +26,9 @@ public sealed class MemberManagementService(RoomMutationService mutations, Curre
         return MutateAsync(roomId, memberId, request.RowVersion, true, false, ct);
     }
 
-    private Task MutateAsync(int roomId, int memberId, byte[] version, bool remove, bool admin, CancellationToken ct)
+    private async Task MutateAsync(int roomId, int memberId, byte[] version, bool remove, bool admin, CancellationToken ct)
     {
-        return mutations.ExecuteAsManagerAsync(roomId, async (db, room, _) =>
+        var result = await mutations.ExecuteAsManagerAsync(roomId, async (db, room, manager) =>
         {
             var member = await db.RoomMembers.SingleOrDefaultAsync(
                              m => m.RoomId == roomId && m.Id == memberId && m.LeftAtUtc == null, ct)
@@ -52,7 +61,39 @@ public sealed class MemberManagementService(RoomMutationService mutations, Curre
 
             db.Entry(member).Property(m => m.UpdatedAtUtc).IsModified = true;
             await db.SaveChangesAsync(ct);
-            return true;
+            return (RoomName: room.Name, ManagerId: manager.Id, TargetUserId: member.UserId, TargetGuestId: member.GuestSessionId, TargetMuted: member.NotificationsMuted);
         }, ct);
+
+        await realtime.NotifyRoomChangedAsync(
+            roomId, RealtimeEntityTypes.Member, remove ? "removed" : "roleChanged", memberId, result.ManagerId, ct);
+
+        if (remove)
+        {
+            await realtime.NotifyMemberRemovedAsync(
+                roomId, memberId, result.TargetUserId, result.TargetGuestId, "removed_by_manager", ct);
+
+            if (result.TargetUserId is { } targetUserId)
+            {
+                await notifications.PublishToUserAsync(new DirectNotificationRequest(
+                    targetUserId,
+                    NotificationCategory.Membership,
+                    $"Removed from {result.RoomName}",
+                    $"You were removed from \"{result.RoomName}\".",
+                    ActionUrl: "/rooms",
+                    RoomName: result.RoomName), ct);
+            }
+        }
+        else if (result.TargetUserId is { } targetUserId && !result.TargetMuted)
+        {
+            var roleText = admin ? "an administrator" : "a regular member";
+            await notifications.PublishToUserAsync(new DirectNotificationRequest(
+                targetUserId,
+                NotificationCategory.Membership,
+                $"Role updated in {result.RoomName}",
+                $"You are now {roleText} in \"{result.RoomName}\".",
+                RoomId: roomId,
+                ActionUrl: $"/calendar/{roomId}",
+                RoomName: result.RoomName), ct);
+        }
     }
 }

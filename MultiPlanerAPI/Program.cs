@@ -6,14 +6,14 @@ using Microsoft.OpenApi;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.Identity;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Modules.Rooms;
 using MultiPlanerAPI.Modules.Users;
 using MultiPlanerAPI.Modules.Events;
+using MultiPlanerAPI.Modules.Notifications;
 using MultiPlanerAPI.Modules.Polls;
-using MultiPlanerSharedModels.Contracts.Auth;
+using MultiPlanerAPI.Modules.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -127,15 +127,6 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.Path = "/";
 });
 
-builder.Services.Configure<IdentityOptions>(options =>
-{
-    options.Password.RequireDigit = true;
-    options.Password.RequiredLength = PasswordLimits.MinLength;
-    options.Password.RequireLowercase = true;
-    options.Password.RequireNonAlphanumeric = true;
-    options.Password.RequireUppercase = true;
-});
-
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
                        ?? throw new InvalidOperationException(
                            "Configure ConnectionStrings:DefaultConnection before starting the API.");
@@ -159,6 +150,17 @@ builder.Services.AddScoped<UserFolderService>();
 builder.Services.AddSingleton<RoomCoverStorage>();
 builder.Services.AddScoped<RoomCoverService>();
 builder.Services.AddScoped<PollService>();
+builder.Services.AddSignalR();
+builder.Services.AddHttpClient("webpush");
+builder.Services.AddHttpClient("wns");
+builder.Services.AddSingleton<IEmailSender, MailKitEmailSender>();
+builder.Services.AddSingleton<IRealtimeBroadcaster, RealtimeBroadcaster>();
+builder.Services.AddSingleton<IPushChannel, WebPushChannel>();
+builder.Services.AddSingleton<IPushChannel, FcmPushChannel>();
+builder.Services.AddSingleton<IPushChannel, WnsPushChannel>();
+builder.Services.AddScoped<INotificationPublisher, NotificationDispatcher>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddHostedService<EventReminderWorker>();
 builder.Services.AddCors(options => options.AddPolicy("BrowserClient", policy => policy
     .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
     .AllowAnyMethod()
@@ -203,6 +205,7 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<MultiPlanerHub>("/hubs/multiplaner");
 app.Run();
 
 static X509Certificate2 LoadPrivateKeyCert(string path, string? password, List<X509Certificate2> tracked)

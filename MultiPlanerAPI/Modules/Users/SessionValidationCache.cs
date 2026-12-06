@@ -123,4 +123,7 @@ public sealed class SessionValidationCache(HybridCache cache)
     private static string UserTag(int userId) => $"user:{userId}";
     private static string GuestKey(Guid guestId) => $"session:guest-expiry:{guestId:N}";
     private static string GuestTag(Guid guestId) => $"guest:{guestId:N}";
+
+    private sealed record CachedUserStamp(string? Value);
+    private sealed record CachedGuestExpiry(DateTimeOffset? ExpiresAtUtc);
 }

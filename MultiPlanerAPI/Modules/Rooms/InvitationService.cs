@@ -3,7 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Notifications;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Users;
+using MultiPlanerSharedModels.Contracts.Notifications;
+using MultiPlanerSharedModels.Contracts.Realtime;
 using MultiPlanerSharedModels.Contracts.Rooms;
 
 namespace MultiPlanerAPI.Modules.Rooms;
@@ -16,7 +20,9 @@ public sealed class InvitationService(
     TimeProvider clock,
     InvitationLinkBuilder links,
     RoomAccessService access,
-    IDataProtectionProvider dataProtection)
+    IDataProtectionProvider dataProtection,
+    IRealtimeBroadcaster realtime,
+    INotificationPublisher notifications)
 {
     private readonly IDataProtector protector = InvitationTokens.CreateProtector(dataProtection);
 
@@ -49,13 +55,26 @@ public sealed class InvitationService(
         var displayName = await GetDisplayNameAsync(userId, guestId, request, ct);
         var newGuestId = userId is null && guestId is null ? Guid.NewGuid() : (Guid?)null;
 
-        var response = await mutations.ExecuteAsync(room.Id,
+        var (response, joinedNow) = await mutations.ExecuteAsync(room.Id,
             (operationDb, lockedRoom) =>
                 JoinRoomAsync(operationDb, invitation, lockedRoom, userId, guestId, newGuestId, displayName, ct),
             ct);
         if (newGuestId is { } sessionId)
         {
             await guests.SignInAsync(sessionId, ct);
+        }
+
+        if (joinedNow)
+        {
+            await realtime.NotifyRoomChangedAsync(room.Id, RealtimeEntityTypes.Member, "joined", null, null, ct);
+            await notifications.PublishToRoomAsync(new RoomNotificationRequest(
+                room.Id,
+                NotificationCategory.Membership,
+                $"New member in {room.Name}",
+                $"{displayName} joined \"{room.Name}\".",
+                ActionUrl: $"/calendar/{room.Id}",
+                ExcludeUserId: userId,
+                RoomName: room.Name), ct);
         }
 
         return response;
@@ -178,7 +197,7 @@ public sealed class InvitationService(
         return request.DisplayName.Trim();
     }
 
-    private async Task<RoomResponse> JoinRoomAsync(
+    private async Task<(RoomResponse Response, bool JoinedNow)> JoinRoomAsync(
         AppDbContext operationDb, RoomInvitation invitation, Room room, int? userId, Guid? guestId, Guid? newGuestId,
         string displayName, CancellationToken ct)
     {
@@ -189,24 +208,28 @@ public sealed class InvitationService(
             ((userId != null && m.UserId == userId) ||
              (guestId != null && m.GuestSessionId == guestId) ||
              (newGuestId != null && m.GuestSessionId == newGuestId)), ct);
+
+        RoomMember member;
+        var joinedNow = false;
         if (existing is { LeftAtUtc: null })
         {
-            var currentOwner = await operationDb.Users.Where(u => u.Id == room.OwnerUserId).Select(u => u.DisplayName)
-                .SingleAsync(ct);
-            return RoomService.ToResponse(room, existing, clock.GetUtcNow(), currentOwner);
+            member = existing;
         }
+        else
+        {
+            var now = clock.GetUtcNow();
+            await ConsumeInvitationAsync(operationDb, invitation.Id, now, ct);
 
-        var now = clock.GetUtcNow();
-        await ConsumeInvitationAsync(operationDb, invitation.Id, now, ct);
-
-        var member = existing ?? AddParticipant(operationDb, room.Id, userId, guestId, newGuestId, displayName, now);
-        member.LeftAtUtc = null;
-        member.IsAdmin = false;
-        await operationDb.SaveChangesAsync(ct);
+            member = existing ?? AddParticipant(operationDb, room.Id, userId, guestId, newGuestId, displayName, now);
+            member.LeftAtUtc = null;
+            member.IsAdmin = false;
+            await operationDb.SaveChangesAsync(ct);
+            joinedNow = true;
+        }
 
         var ownerName = await operationDb.Users.Where(u => u.Id == room.OwnerUserId).Select(u => u.DisplayName)
             .SingleAsync(ct);
-        return RoomService.ToResponse(room, member, clock.GetUtcNow(), ownerName);
+        return (RoomService.ToResponse(room, member, clock.GetUtcNow(), ownerName), joinedNow);
     }
 
     private static RoomMember AddParticipant(

@@ -431,6 +431,7 @@ public sealed class SettingsTests(ApiFixture fixture)
                     b.UseSetting("ConnectionStrings:DefaultConnection", "Server=localhost;Database=Unused;");
                     b.UseSetting("DataProtection:KeysPath", keysDir);
                     b.UseSetting("RoomArchival:Enabled", "false");
+                    b.UseSetting("Notifications:RemindersEnabled", "false");
                 });
                 _ = unconfigured.Services;
             });
@@ -446,6 +447,7 @@ public sealed class SettingsTests(ApiFixture fixture)
                     b.UseSetting("DataProtection:CertificatePath", noKeyPfxPath);
                     b.UseSetting("DataProtection:CertificatePassword", pfxPassword);
                     b.UseSetting("RoomArchival:Enabled", "false");
+                    b.UseSetting("Notifications:RemindersEnabled", "false");
                 });
                 _ = publicOnly.Services;
             });
@@ -460,6 +462,7 @@ public sealed class SettingsTests(ApiFixture fixture)
                        b.UseSetting("DataProtection:CertificatePath", pfxPath);
                        b.UseSetting("DataProtection:CertificatePassword", pfxPassword);
                        b.UseSetting("RoomArchival:Enabled", "false");
+                    b.UseSetting("Notifications:RemindersEnabled", "false");
                    }))
             {
                 var protector = configured.Services.GetRequiredService<IDataProtectionProvider>()
@@ -483,6 +486,7 @@ public sealed class SettingsTests(ApiFixture fixture)
                        b.UseSetting("DataProtection:CertificatePath", pfxPath);
                        b.UseSetting("DataProtection:CertificatePassword", pfxPassword);
                        b.UseSetting("RoomArchival:Enabled", "false");
+                    b.UseSetting("Notifications:RemindersEnabled", "false");
                    }))
             {
                 var protector = restarted.Services.GetRequiredService<IDataProtectionProvider>()
@@ -500,6 +504,7 @@ public sealed class SettingsTests(ApiFixture fixture)
                        b.UseSetting("DataProtection:CertificatePassword", pfxPassword);
                        b.UseSetting("DataProtection:DecryptionCertificatePaths:0", pfxPath);
                        b.UseSetting("RoomArchival:Enabled", "false");
+                    b.UseSetting("Notifications:RemindersEnabled", "false");
                    }))
             {
                 var protector = rotated.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("test");

@@ -3,8 +3,12 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Notifications;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Users;
 using MultiPlanerSharedModels.Contracts.Common;
+using MultiPlanerSharedModels.Contracts.Notifications;
+using MultiPlanerSharedModels.Contracts.Realtime;
 using MultiPlanerSharedModels.Contracts.Rooms;
 
 namespace MultiPlanerAPI.Modules.Rooms;
@@ -17,7 +21,9 @@ public sealed class RoomService(
     InvitationLinkBuilder links,
     RoomAccessService access,
     IDataProtectionProvider dataProtection,
-    RoomCoverStorage covers)
+    RoomCoverStorage covers,
+    IRealtimeBroadcaster realtime,
+    INotificationPublisher notifications)
 {
     private readonly IDataProtector protector = InvitationTokens.CreateProtector(dataProtection);
     public async Task<RoomResponse> CreateAsync(CreateRoomRequest request, CancellationToken ct)
@@ -99,15 +105,25 @@ public sealed class RoomService(
         }
 
         // Public fields (DisplayName, Color) must serialize with room archival/deletion.
+        RoomMembershipResponse membership;
         if (request.DisplayName is not null || request.Color is not null)
         {
-            return await mutations.ExecuteAsMemberAsync(roomId,
+            membership = await mutations.ExecuteAsMemberAsync(roomId,
                 (context, _, member) => SaveMembershipAsync(context, member, request, ct), ct);
+            await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Member, "updated", membership.Id, membership.Id, ct);
+        }
+        else
+        {
+            var (currentRoom, currentMember) = await access.RequireMemberAsync(roomId, ct);
+            access.RequireReadable(currentRoom);
+            membership = await SaveMembershipAsync(db, currentMember, request, ct);
+            if (actor.UserId is { } uid)
+            {
+                await realtime.NotifyUserSyncedAsync(uid, RealtimeUserSyncAreas.Preferences, ct);
+            }
         }
 
-        var (currentRoom, currentMember) = await access.RequireMemberAsync(roomId, ct);
-        access.RequireReadable(currentRoom);
-        return await SaveMembershipAsync(db, currentMember, request, ct);
+        return membership;
     }
 
     private static async Task<RoomMembershipResponse> SaveMembershipAsync(
@@ -149,8 +165,7 @@ public sealed class RoomService(
 
         var query = db.RoomMembers.AsNoTracking().Where(m => m.RoomId == roomId && m.LeftAtUtc == null);
         var count = await query.CountAsync(ct);
-        var offset = (long)(page.Page - 1) * page.PageSize;
-        if (offset > int.MaxValue)
+        if (!page.TryGetOffset(out var offset))
         {
             return new PagedResponse<RoomMemberResponse>([], count, page.Page, page.PageSize);
         }
@@ -165,7 +180,7 @@ public sealed class RoomService(
                     AvatarKey = u == null ? null : u.AvatarStorageKey,
                     AvatarUrl = u == null ? null : u.AvatarUrl
                 })
-            .Skip((int)offset).Take(page.PageSize).ToListAsync(ct);
+            .Skip(offset).Take(page.PageSize).ToListAsync(ct);
 
         var owner = room.OwnerUserId == actor.UserId;
         var manage = owner || viewer.IsAdmin;
@@ -220,6 +235,8 @@ public sealed class RoomService(
             return (Room: room, Member: member);
         }, ct);
 
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Room, "updated", roomId, result.Member.Id, ct);
+
         var ownerName = await db.Users.AsNoTracking().Where(u => u.Id == result.Room.OwnerUserId)
             .Select(u => u.DisplayName).SingleAsync(ct);
         var folderId = await FolderIdOfAsync(roomId, ct);
@@ -229,7 +246,7 @@ public sealed class RoomService(
     public async Task ArchiveAsync(int roomId, CancellationToken ct)
     {
         var userId = actor.RequireUserId();
-        await mutations.ExecuteAsync(roomId, async (context, room) =>
+        var (archivedNow, roomName) = await mutations.ExecuteAsync(roomId, async (context, room) =>
         {
             if (room.OwnerUserId != userId)
             {
@@ -239,22 +256,47 @@ public sealed class RoomService(
             var now = clock.GetUtcNow();
             if (room.GetArchivedAtUtc(now) is not null)
             {
-                return true;
+                return (false, room.Name);
             }
 
             access.RequireActive(room);
             room.ArchivedAtUtc = now;
             await context.SaveChangesAsync(ct);
-            return true;
+            return (true, room.Name);
         }, ct);
+
+        if (archivedNow)
+        {
+            await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Room, "archived", roomId, null, ct);
+            await notifications.PublishToRoomAsync(new RoomNotificationRequest(
+                roomId,
+                NotificationCategory.Room,
+                $"Room archived: {roomName}",
+                $"\"{roomName}\" has been archived by its owner.",
+                ActionUrl: "/rooms",
+                ExcludeUserId: userId,
+                RoomName: roomName), ct);
+        }
     }
 
     public async Task DeleteAsync(int roomId, CancellationToken ct)
     {
         var ownerId = actor.RequireUserId();
-        var coverKey = await mutations.ExecuteAsync(roomId,
+        var (coverKey, roomName, recipientUserIds) = await mutations.ExecuteAsync(roomId,
             (operationDb, room) => DeleteRoomAsync(operationDb, room, ownerId, ct), ct);
         covers.Delete(coverKey);
+
+        await realtime.NotifyRoomChangedAsync(roomId, RealtimeEntityTypes.Room, "deleted", roomId, null, ct);
+        if (recipientUserIds.Count > 0)
+        {
+            await notifications.PublishToUsersAsync(recipientUserIds, new DirectNotificationRequest(
+                0,
+                NotificationCategory.Room,
+                $"Room deleted: {roomName}",
+                $"\"{roomName}\" was deleted by its owner.",
+                ActionUrl: "/rooms",
+                RoomName: roomName), ct);
+        }
     }
 
     public async Task RecordVisitAsync(int roomId, CancellationToken ct)
@@ -360,8 +402,8 @@ public sealed class RoomService(
         };
     }
 
-    private static async Task<string?> DeleteRoomAsync(AppDbContext operationDb, Room room, int ownerId,
-        CancellationToken ct)
+    private static async Task<(string? CoverKey, string RoomName, List<int> RecipientUserIds)> DeleteRoomAsync(
+        AppDbContext operationDb, Room room, int ownerId, CancellationToken ct)
     {
         if (room.OwnerUserId != ownerId)
         {
@@ -369,9 +411,17 @@ public sealed class RoomService(
         }
 
         var coverKey = room.CoverStorageKey;
+        var roomName = room.Name;
+        var recipientUserIds = await operationDb.RoomMembers.AsNoTracking()
+            .Where(m => m.RoomId == room.Id && m.LeftAtUtc == null && !m.NotificationsMuted &&
+                        m.UserId != null && m.UserId != ownerId)
+            .Select(m => m.UserId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+
         await DeleteRoomContentsAsync(operationDb, room.Id, ct);
         await operationDb.Rooms.Where(r => r.Id == room.Id).ExecuteDeleteAsync(ct);
-        return coverKey;
+        return (coverKey, roomName, recipientUserIds);
     }
 
     private Task<int?> FolderIdOfAsync(int roomId, CancellationToken ct)

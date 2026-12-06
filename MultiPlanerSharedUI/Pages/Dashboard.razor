@@ -3,6 +3,7 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using MultiPlanerSharedModels.Contracts.Common
 @using MultiPlanerSharedModels.Contracts.Events
+@using MultiPlanerSharedModels.Contracts.Realtime
 @using MultiPlanerSharedModels.Contracts.Rooms
 @using MultiPlanerSharedUI.Components.Dashboard
 @using MultiPlanerSharedUI.Components.Events
@@ -11,6 +12,7 @@
 @implements IDisposable
 @inject ApiClient Api
 @inject NavigationManager Nav
+@inject RealtimeService Realtime
 @layout MainLayout
 @attribute [Authorize]
 
@@ -101,10 +103,31 @@
     private List<RoomResponse> _recent = new();
 
     protected override async Task OnInitializedAsync() {
+        Realtime.OnRoomChanged += HandleRealtimeRoomChanged;
+        Realtime.OnMemberRemoved += HandleRealtimeMemberRemoved;
         if (AuthenticationState is not null)
             _username = (await AuthenticationState).User.Identity?.Name;
 
         await Task.WhenAll(LoadAsync(), LoadRecentAsync());
+    }
+
+    private void HandleRealtimeRoomChanged(RoomChangeEvent ev) {
+        if (ev.EntityType == RealtimeEntityTypes.Event) {
+            _ = InvokeAsync(() => LoadAsync(silent: true));
+        }
+        else if (ev.EntityType == RealtimeEntityTypes.Room) {
+            _ = InvokeAsync(async () => {
+                await Task.WhenAll(LoadAsync(silent: true), LoadRecentAsync());
+                StateHasChanged();
+            });
+        }
+    }
+
+    private void HandleRealtimeMemberRemoved(MemberRemovedEvent ev) {
+        _ = InvokeAsync(async () => {
+            await Task.WhenAll(LoadAsync(silent: true), LoadRecentAsync());
+            StateHasChanged();
+        });
     }
 
     private async Task LoadAsync(bool silent = false) {
@@ -182,6 +205,8 @@
     private void OpenCalendar(int roomId) => Nav.NavigateTo($"/calendar/{roomId}");
 
     public void Dispose() {
+        Realtime.OnRoomChanged -= HandleRealtimeRoomChanged;
+        Realtime.OnMemberRemoved -= HandleRealtimeMemberRemoved;
         _cts?.Cancel();
         _cts?.Dispose();
     }

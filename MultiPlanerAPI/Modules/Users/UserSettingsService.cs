@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using MultiPlanerAPI.Data;
 using MultiPlanerAPI.Infrastructure;
 using MultiPlanerAPI.Models;
+using MultiPlanerAPI.Modules.Realtime;
 using MultiPlanerAPI.Modules.Rooms;
+using MultiPlanerSharedModels.Contracts.Realtime;
 using MultiPlanerSharedModels.Contracts.Users;
 
 namespace MultiPlanerAPI.Modules.Users;
@@ -10,7 +12,8 @@ namespace MultiPlanerAPI.Modules.Users;
 public sealed class UserSettingsService(
     AppDbContext db,
     RoomMutationService mutations,
-    CurrentActor actor)
+    CurrentActor actor,
+    IRealtimeBroadcaster realtime)
 {
     private static SavedThemeResponse BuiltIn(int id)
     {
@@ -75,9 +78,10 @@ public sealed class UserSettingsService(
         }, ct);
     }
 
-    public Task<ThemeResponse> ApplyAsync(ApplyThemeRequest request, CancellationToken ct)
+    public async Task<ThemeResponse> ApplyAsync(ApplyThemeRequest request, CancellationToken ct)
     {
-        return Mutate(async (context, userId) =>
+        var userId = actor.RequireUserId();
+        var result = await Mutate(async (context, uid) =>
         {
             SavedThemeResponse chosen;
             if (request.ThemeId < 0)
@@ -86,17 +90,17 @@ public sealed class UserSettingsService(
             }
             else
             {
-                var row = await Find(context, userId, request.ThemeId, ct);
+                var row = await Find(context, uid, request.ThemeId, ct);
                 ApiException.RequireVersion(row.RowVersion, request.RowVersion, "Theme changed. Reload and retry.");
                 chosen = Map(row);
             }
 
-            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == userId, ct);
+            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == uid, ct);
             ApiException.RequireVersion(active?.RowVersion ?? [], request.ActiveRowVersion,
                 "Theme changed. Reload and retry.");
             if (active is null)
             {
-                active = new UserTheme { UserId = userId };
+                active = new UserTheme { UserId = uid };
                 context.UserThemes.Add(active);
             }
             else
@@ -109,15 +113,19 @@ public sealed class UserSettingsService(
             await context.SaveChangesAsync(ct);
             return new ThemeResponse(active.Palette, active.RowVersion, active.ActiveThemeId);
         }, ct);
+
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Theme, ct);
+        return result;
     }
 
-    public Task DeleteAsync(int themeId, byte[] version, CancellationToken ct)
+    public async Task DeleteAsync(int themeId, byte[] version, CancellationToken ct)
     {
-        return Mutate(async (context, userId) =>
+        var userId = actor.RequireUserId();
+        await Mutate(async (context, uid) =>
         {
-            var row = await Find(context, userId, themeId, ct);
+            var row = await Find(context, uid, themeId, ct);
             ApiException.RequireVersion(row.RowVersion, version, "Theme changed. Reload and retry.");
-            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == userId, ct);
+            var active = await context.UserThemes.SingleOrDefaultAsync(t => t.UserId == uid, ct);
             if (active?.ActiveThemeId == themeId)
             {
                 active.ActiveThemeId = -1;
@@ -128,6 +136,7 @@ public sealed class UserSettingsService(
             await context.SaveChangesAsync(ct);
             return true;
         }, ct);
+        await realtime.NotifyUserSyncedAsync(userId, RealtimeUserSyncAreas.Theme, ct);
     }
 
     private static async Task<SavedTheme> Find(AppDbContext context, int userId, int id, CancellationToken ct)
