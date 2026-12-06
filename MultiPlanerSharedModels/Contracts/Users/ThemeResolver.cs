@@ -52,6 +52,8 @@ public static class ThemeResolver
             ["--surface"] = p.Surface, ["--surface-text"] = surfaceText,
             ["--sidebar-background"] = sidebar, ["--sidebar-text"] = Text(sidebar),
             ["--native-color-scheme"] = Text(field) == "#FFFFFF" ? "dark" : "light",
+            ["--logo-light-display"] = Text(p.Background) == "#FFFFFF" ? "block" : "none",
+            ["--logo-dark-display"]  = Text(p.Background) == "#161616" ? "none" : "block",
             ["--field-icon-filter"] = IconFilter(field),
             ["--field-background"] = field, ["--field-text"] = Text(field),
             ["--accent"] = p.Accent, ["--accent-text"] = Text(p.Accent),
