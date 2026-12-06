@@ -9,6 +9,18 @@
 <MultiPlanerSharedUI.Components.User.ThemeLoader/>
 @if (IsGuest) {
     <div class="app-layout app-layout-guest">
+        <header class="mobile-nav-bar">
+            <button type="button" class="mobile-nav-toggle" aria-label="Open navigation"
+                    aria-controls="primary-navigation" aria-expanded="@_menuOpen"
+                    @ref="_menuToggle" @onclick="OpenMenu">
+                <img src="_content/MultiPlanerSharedUI/images/menu.svg" alt=""/>
+            </button>
+            <img class="mobile-nav-banner" src="_content/MultiPlanerSharedUI/images/banner-light.svg" alt="MultiPlaner"/>
+        </header>
+
+        <button type="button" class="nav-backdrop @(_menuOpen ? "is-visible" : "")"
+                aria-label="Close navigation" tabindex="-1" @onclick="CloseMenu"></button>
+        
         <nav id="primary-navigation" class="sidebar @(_menuOpen ? "is-open" : "")" aria-label="Main navigation"
              @onkeydown="HandleMenuKeyDown">
             <button type="button" class="mobile-nav-close" aria-label="Close navigation"
