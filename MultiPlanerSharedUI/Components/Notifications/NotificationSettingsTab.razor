@@ -20,19 +20,19 @@ else if (_prefs is not null) {
             <h4>Delivery channels</h4>
             <label class="notif-toggle">
                 <input type="checkbox" @bind="_emailEnabled" disabled="@_busy"/>
-                <span>Email notifications</span>
+                <span>Email alerts</span>
             </label>
             <label class="notif-toggle">
                 <input type="checkbox" @bind="_webPushEnabled" disabled="@_busy"/>
-                <span>Browser push notifications</span>
+                <span>Browser push alerts</span>
             </label>
             <label class="notif-toggle">
                 <input type="checkbox" @bind="_mobilePushEnabled" disabled="@_busy"/>
-                <span>Mobile push notifications (Android)</span>
+                <span>Mobile push alerts (Android)</span>
             </label>
             <label class="notif-toggle">
                 <input type="checkbox" @bind="_desktopEnabled" disabled="@_busy"/>
-                <span>Desktop notifications (Windows)</span>
+                <span>Desktop alerts (Windows)</span>
             </label>
 
             @if (_deviceSupported) {
@@ -94,7 +94,7 @@ else if (_prefs is not null) {
                 @(_busy ? "Saving…" : "Save preferences")
             </button>
             <button type="button" class="btn-main btn-cancel" disabled="@_busy" @onclick="SendTestAsync">
-                Send test notification
+                Send test alert
             </button>
         </div>
     </form>
@@ -220,7 +220,7 @@ else if (_prefs is not null) {
             var ok = await Notifications.EnableDevicePushAsync();
             _permission = await DeviceNotifications.GetPermissionStatusAsync();
             _status = ok
-                ? "Push notifications enabled on this device."
+                ? "Push alerts enabled on this device."
                 : "Push permission was not granted or push is not configured on the server.";
         }
         catch (ApiException ex) {
@@ -240,13 +240,13 @@ else if (_prefs is not null) {
         _status = null;
         try {
             await Notifications.SendTestNotificationAsync();
-            _status = "Test notification sent across your enabled channels.";
+            _status = "Test alert sent across your enabled channels.";
         }
         catch (ApiException ex) {
             _error = ex.Message;
         }
         catch (HttpRequestException) {
-            _error = "Could not send test notification.";
+            _error = "Could not send test alert.";
         }
         finally {
             _busy = false;

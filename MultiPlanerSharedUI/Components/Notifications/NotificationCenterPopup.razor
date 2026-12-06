@@ -3,7 +3,7 @@
 @inject NavigationManager Nav
 @implements IDisposable
 
-<Popup Title="Notifications" IsVisible="IsVisible" OnClose="OnClose">
+<Popup Title="Alerts" IsVisible="IsVisible" OnClose="OnClose">
     <div class="notif-center">
         <div class="notif-toolbar">
             <span class="notif-summary">
@@ -32,7 +32,7 @@
             <p class="form-error" role="alert">@_error</p>
         }
         else if (Notifications.RecentItems.Count == 0) {
-            <p class="notif-empty">No notifications yet.</p>
+            <p class="notif-empty">No alerts yet.</p>
         }
         else {
             <ul class="notif-list">
@@ -47,7 +47,7 @@
                             <div class="notif-body">@item.Body</div>
                         </button>
                         <button type="button" class="notif-delete-btn" disabled="@_busy"
-                                aria-label="Delete notification" title="Delete notification"
+                                aria-label="Delete alert" title="Delete alert"
                                 @onclick="() => DeleteItemAsync(item.Id)">
                             ×
                         </button>
@@ -89,7 +89,7 @@
             _error = ex.Message;
         }
         catch (HttpRequestException) {
-            _error = "Could not load notifications.";
+            _error = "Could not load alerts.";
         }
         finally {
             _loading = false;
