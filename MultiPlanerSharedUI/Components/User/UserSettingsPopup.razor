@@ -2,90 +2,99 @@
 @using Microsoft.JSInterop
 @using MultiPlanerSharedModels.Contracts.Auth
 @using MultiPlanerSharedModels.Contracts.Users
+@using MultiPlanerSharedUI.Components.Auth
 @using MultiPlanerSharedUI.Components.Notifications
 @inject ApiClient Api
 @inject ApiAuthStateProvider Auth
 @inject ImageUploadService Images
+@inject IServerAddressService ServerAddress
+@inject NavigationManager Nav
 
 <Popup IsSettings="true" IsVisible="IsVisible" Title="Account settings" OnClose="Close">
     <div class="settings-layout">
         <nav class="settings-nav" aria-label="Account settings">
-            @foreach (var entry in new[] { (0, "Profile"), (1, "Password"), (2, "Appearance"), (3, "Alerts") }) {
-                <button type="button" aria-current="@(_tab == entry.Item1 ? "page" : null)"
-                        @onclick="() => SelectTab(entry.Item1)">@entry.Item2</button>
+            @foreach (var entry in GetTabs()) {
+                <button type="button" aria-current="@(_tab == entry.Id ? "page" : null)"
+                        @onclick="() => SelectTab(entry.Id)">@entry.Label</button>
             }
         </nav>
         <div class="settings-content">
-            @if (_busy && _me == null) {
-                <LoadingSpinner/>
+            @if (_tab == 4 && ServerAddress.CanConfigure) {
+                <h3>Server</h3>
+                <ServerAddressEditor OnChanged="HandleServerChanged"/>
             }
-            @if (_error != null) {
-                <p class="form-error" role="alert">@_error</p>
-                <button class="btn-main btn-cancel" @onclick="() => Run(Reload)">Retry</button>
-            }
-            @if (_message != null) {
-                <p role="status">@_message</p>
-            }
-            @if (_me?.Kind == "user") {
-                @if (_tab == 0) {
-                    <h3>Profile</h3>
-                    <div class="settings-grid">
-                        <section>
-                            <AvatarImage Url="@_me.AvatarUrl" Class="settings-profile-avatar"/>
-                            <div class="settings-actions"><label class="btn-main btn-cancel settings-file">Change photo
-                                    <InputFile aria-label="Change photo" OnChange="Upload"
-                                               accept="image/jpeg,image/png,image/webp" disabled="@_busy"/>
-                                </label>
-                                <button class="btn-main btn-cancel" disabled="@_busy" @onclick="DeleteAvatar">Remove
-                                    photo
-                                </button>
-                            </div>
-                            <p class="settings-note">@(_fileName ?? "JPEG, PNG or WebP · up to 5 MB")</p>
-                        </section>
-                        <form class="settings-fields" @onsubmit="SaveProfile" @onsubmit:preventDefault>
-                            <div class="form-group"><label for="profile-name">Global display name</label><input
-                                    id="profile-name" class="input-main" @bind="_name" minlength="2" maxlength="64"
-                                    required/></div>
-                            <p class="settings-note">Display names set in individual rooms remain independent.</p>
-                            <div class="settings-actions">
-                                <button class="btn-main btn-save" disabled="@_busy">Save profile</button>
+            else {
+                @if (_busy && _me == null) {
+                    <LoadingSpinner/>
+                }
+                @if (_error != null) {
+                    <p class="form-error" role="alert">@_error</p>
+                    <button class="btn-main btn-cancel" @onclick="() => Run(Reload)">Retry</button>
+                }
+                @if (_message != null) {
+                    <p role="status">@_message</p>
+                }
+                @if (_me?.Kind == "user") {
+                    @if (_tab == 0) {
+                        <h3>Profile</h3>
+                        <div class="settings-grid">
+                            <section>
+                                <AvatarImage Url="@_me.AvatarUrl" Class="settings-profile-avatar"/>
+                                <div class="settings-actions"><label class="btn-main btn-cancel settings-file">Change photo
+                                        <InputFile aria-label="Change photo" OnChange="Upload"
+                                                   accept="image/jpeg,image/png,image/webp" disabled="@_busy"/>
+                                    </label>
+                                    <button class="btn-main btn-cancel" disabled="@_busy" @onclick="DeleteAvatar">Remove
+                                        photo
+                                    </button>
+                                </div>
+                                <p class="settings-note">@(_fileName ?? "JPEG, PNG or WebP · up to 5 MB")</p>
+                            </section>
+                            <form class="settings-fields" @onsubmit="SaveProfile" @onsubmit:preventDefault>
+                                <div class="form-group"><label for="profile-name">Global display name</label><input
+                                        id="profile-name" class="input-main" @bind="_name" minlength="2" maxlength="64"
+                                        required/></div>
+                                <p class="settings-note">Display names set in individual rooms remain independent.</p>
+                                <div class="settings-actions">
+                                    <button class="btn-main btn-save" disabled="@_busy">Save profile</button>
+                                </div>
+                            </form>
+                        </div>
+                    }
+                    else if (_tab == 1) {
+                        <h3>Change password</h3>
+                        <form class="settings-grid" @onsubmit="Password" @onsubmit:preventDefault>
+                            <div class="form-group"><label for="password-current">Current password</label><input
+                                    class="input-main" id="password-current" type="password" autocomplete="current-password"
+                                    @bind="_current" required/></div>
+                            <div></div>
+                            <div class="form-group"><label for="password-new">New password</label><input class="input-main"
+                                                                                                         id="password-new"
+                                                                                                         type="password"
+                                                                                                         autocomplete="new-password"
+                                                                                                         @bind="_password"
+                                                                                                         minlength="8"
+                                                                                                         required/></div>
+                            <div class="form-group"><label for="password-repeat">Confirm new password</label><input
+                                    class="input-main" id="password-repeat" type="password" autocomplete="new-password"
+                                    @bind="_repeat" required/></div>
+                            <p class="settings-note settings-wide">Changing your password will sign out all other
+                                sessions.</p>
+                            <div class="settings-actions settings-wide">
+                                <button class="btn-main btn-save" disabled="@_busy">Change password</button>
                             </div>
                         </form>
-                    </div>
+                    }
+                    else if (_tab == 2) {
+                        <ThemeEditor @ref="_themeEditor"/>
+                    }
+                    else {
+                        <NotificationSettingsTab/>
+                    }
                 }
-                else if (_tab == 1) {
-                    <h3>Change password</h3>
-                    <form class="settings-grid" @onsubmit="Password" @onsubmit:preventDefault>
-                        <div class="form-group"><label for="password-current">Current password</label><input
-                                class="input-main" id="password-current" type="password" autocomplete="current-password"
-                                @bind="_current" required/></div>
-                        <div></div>
-                        <div class="form-group"><label for="password-new">New password</label><input class="input-main"
-                                                                                                     id="password-new"
-                                                                                                     type="password"
-                                                                                                     autocomplete="new-password"
-                                                                                                     @bind="_password"
-                                                                                                     minlength="8"
-                                                                                                     required/></div>
-                        <div class="form-group"><label for="password-repeat">Confirm new password</label><input
-                                class="input-main" id="password-repeat" type="password" autocomplete="new-password"
-                                @bind="_repeat" required/></div>
-                        <p class="settings-note settings-wide">Changing your password will sign out all other
-                            sessions.</p>
-                        <div class="settings-actions settings-wide">
-                            <button class="btn-main btn-save" disabled="@_busy">Change password</button>
-                        </div>
-                    </form>
+                else if (_me != null) {
+                    <p>Account settings are available when signed in to a registered account.</p>
                 }
-                else if (_tab == 2) {
-                    <ThemeEditor @ref="_themeEditor"/>
-                }
-                else {
-                    <NotificationSettingsTab/>
-                }
-            }
-            else if (_me != null) {
-                <p>Account settings are available when signed in to a registered account.</p>
             }
         </div>
     </div>
@@ -196,6 +205,22 @@
         _current = _password = _repeat = "";
         _error = _message = null;
         await OnClose.InvokeAsync();
+    }
+
+    private IEnumerable<(int Id, string Label)> GetTabs() {
+        yield return (0, "Profile");
+        yield return (1, "Password");
+        yield return (2, "Appearance");
+        yield return (3, "Alerts");
+        if (ServerAddress.CanConfigure) {
+            yield return (4, "Server");
+        }
+    }
+
+    private async Task HandleServerChanged() {
+        Auth.NotifyAuthChanged();
+        await CloseCore();
+        Nav.NavigateTo("/login");
     }
 
 }

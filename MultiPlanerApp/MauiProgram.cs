@@ -31,11 +31,12 @@ public static class MauiProgram
         var configuration = LoadAppSettings();
         builder.Configuration.AddConfiguration(configuration);
 
-        // HttpClient do API (z cookies)
+        // HttpClient do API (z cookies i dynamicznym adresem serwera)
         var cookies = new CookieContainer();
         builder.Services.AddSingleton(cookies);
+        builder.Services.AddSingleton<IServerAddressService, MauiServerAddressService>();
         builder.Services.AddSingleton(sp =>
-            CreateApiHttpClient(cookies, sp.GetRequiredService<IConfiguration>()));
+            CreateApiHttpClient(cookies, sp.GetRequiredService<IServerAddressService>()));
 
         // Autoryzacja
         builder.Services.AddAuthorizationCore(o =>
@@ -83,23 +84,9 @@ public static class MauiProgram
             .Build();
     }
 
-    private static HttpClient CreateApiHttpClient(CookieContainer cookies, IConfiguration config)
+    private static HttpClient CreateApiHttpClient(CookieContainer cookies, IServerAddressService serverAddress)
     {
-        // HTTPS jest wymagane, bo cookies API mają flagę Secure
-        var apiBaseUrl = DeviceInfo.Platform == DevicePlatform.Android
-            ? config["Api:BaseUrlAndroid"]
-            : config["Api:BaseUrlDefault"];
-
-#if DEBUG
-        if (DeviceInfo.Platform == DevicePlatform.Android && DeviceInfo.DeviceType == DeviceType.Physical)
-            apiBaseUrl = config["Api:BaseUrlAndroidDevice"] ?? apiBaseUrl;
-#endif
-
-        if (string.IsNullOrWhiteSpace(apiBaseUrl))
-            throw new InvalidOperationException(
-                "Configure Api:BaseUrlDefault / Api:BaseUrlAndroid w appsettings.json.");
-
-        var handler = new HttpClientHandler
+        var innerHandler = new HttpClientHandler
         {
             CookieContainer = cookies,
             UseCookies = true
@@ -107,10 +94,11 @@ public static class MauiProgram
 
 #if DEBUG
         // Tylko development: akceptuj certyfikat deweloperski
-        handler.ServerCertificateCustomValidationCallback =
+        innerHandler.ServerCertificateCustomValidationCallback =
             HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
 #endif
 
-        return new HttpClient(handler) { BaseAddress = new Uri(apiBaseUrl) };
+        var dynamicHandler = new DynamicBaseAddressHandler(serverAddress, innerHandler);
+        return new HttpClient(dynamicHandler);
     }
 }

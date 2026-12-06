@@ -1,8 +1,32 @@
 @using System.Net.Mail
 @using Microsoft.AspNetCore.Components.Authorization
 @inject AuthService Auth
+@inject IServerAddressService ServerAddress
 
 <form class="auth-form" @onsubmit="LoginAsync" @onsubmit:preventDefault>
+    @if (ServerAddress.CanConfigure) {
+        <div class="server-config-bar">
+            <div class="server-config-summary">
+                <span class="server-config-label">Server:</span>
+                <span class="server-config-value @(ServerAddress.IsConfigured ? "" : "server-config-missing")">
+                    @(ServerAddress.CurrentBaseUri?.Authority ?? "Not configured")
+                </span>
+            </div>
+            @if (ServerAddress.IsConfigured) {
+                <button type="button"
+                        class="server-config-toggle"
+                        disabled="@IsDisabled"
+                        @onclick="() => _showServerEditor = !_showServerEditor">
+                    @(_showServerEditor ? "Hide" : "Change")
+                </button>
+            }
+        </div>
+
+        @if (_showServerEditor || !ServerAddress.IsConfigured) {
+            <ServerAddressEditor Compact="true" OnChanged="HandleServerChanged"/>
+        }
+    }
+
     <div class="input-group">
         <label for="email">Email</label>
         <input @bind="_email" disabled="@IsDisabled" id="email" placeholder="Email"
@@ -58,10 +82,22 @@
     private bool _showPassword;
     private bool _hasError;
     private bool _busy;
+    private bool _showServerEditor;
 
     private bool IsDisabled => Disabled || _busy;
-    private bool CanSubmit => !IsDisabled && !string.IsNullOrWhiteSpace(_password) &&
+    private bool CanSubmit => !IsDisabled && ServerAddress.IsConfigured &&
+                              !string.IsNullOrWhiteSpace(_password) &&
                               MailAddress.TryCreate(_email, out _);
+
+    protected override void OnInitialized() {
+        _showServerEditor = ServerAddress.CanConfigure && !ServerAddress.IsConfigured;
+    }
+
+    private void HandleServerChanged() {
+        _error = null;
+        _hasError = false;
+        _showServerEditor = !ServerAddress.IsConfigured;
+    }
 
     private async Task LoginAsync() {
         if (!CanSubmit) return;

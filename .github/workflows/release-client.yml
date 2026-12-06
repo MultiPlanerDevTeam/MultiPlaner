@@ -47,8 +47,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ -z "$API_URL" || "$API_URL" != https://* ]]; then
-            echo "::error::Ustaw zmienną repozytorium CLIENT_API_BASE_URL (Settings -> Secrets and variables -> Actions -> Variables) zaczynającą się od https://."
+          if [[ -n "$API_URL" && "$API_URL" != https://* ]]; then
+            echo "::error::Zmienna repozytorium CLIENT_API_BASE_URL (jeśli ustawiona) musi zaczynać się od https://."
             exit 1
           fi
 
@@ -106,12 +106,12 @@ jobs:
         shell: pwsh
         run: dotnet workload install maui-windows
 
-      - name: Configure production API URL
+      - name: Configure default API URL (optional)
         shell: pwsh
         env:
           API_URL: ${{ vars.CLIENT_API_BASE_URL }}
         run: |
-          $cleanUrl = $env:API_URL.TrimEnd('/') + '/'
+          $cleanUrl = if ([string]::IsNullOrWhiteSpace($env:API_URL)) { "" } else { $env:API_URL.TrimEnd('/') + '/' }
           $settings = @{
             Api = @{
               BaseUrlDefault = $cleanUrl
@@ -205,12 +205,17 @@ jobs:
       - name: Install MAUI Android workload
         run: dotnet workload install maui-android
 
-      - name: Configure production API URL
+      - name: Configure default API URL (optional)
         env:
           API_URL: ${{ vars.CLIENT_API_BASE_URL }}
         run: |
           set -euo pipefail
-          CLEAN_URL="${API_URL%/}/"
+          if [[ -n "${API_URL:-}" ]]; then
+            CLEAN_URL="${API_URL%/}/"
+          else
+            CLEAN_URL=""
+          fi
+          export CLEAN_URL
           python3 -c '
           import json, os
           url = os.environ["CLEAN_URL"]

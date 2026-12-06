@@ -5,12 +5,17 @@ using Microsoft.Extensions.Logging;
 
 namespace MultiPlanerSharedUI.Services;
 
-public class ApiAuthStateProvider(HttpClient http, ILogger<ApiAuthStateProvider> logger) : AuthenticationStateProvider
+public class ApiAuthStateProvider(
+    HttpClient http,
+    IServerAddressService serverAddress,
+    ILogger<ApiAuthStateProvider> logger) : AuthenticationStateProvider
 {
     private static readonly AuthenticationState Anonymous =
         new(new ClaimsPrincipal(new ClaimsIdentity()));
 
     public override async Task<AuthenticationState> GetAuthenticationStateAsync() {
+        if (!serverAddress.IsConfigured) return Anonymous;
+
         try {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             logger.LogDebug("ApiAuth: checking authentication state (GET api/me)");

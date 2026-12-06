@@ -18,9 +18,12 @@ var apiBaseUrl = string.IsNullOrWhiteSpace(configuredApiBaseUrl)
     ? "https://localhost:7157/"
     : $"{configuredApiBaseUrl.TrimEnd('/')}/";
 
+var apiBaseUri = new Uri(apiBaseUrl);
+builder.Services.AddSingleton<IServerAddressService>(new FixedServerAddressService(apiBaseUri));
+
 builder.Services.AddScoped<BrowserCredentialsHandler>();
 builder.Services.AddHttpClient("api", c =>
-        c.BaseAddress = new Uri(apiBaseUrl))
+        c.BaseAddress = apiBaseUri)
     .AddHttpMessageHandler<BrowserCredentialsHandler>();
 builder.Services.AddScoped(sp =>
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("api"));
