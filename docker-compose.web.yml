@@ -1,0 +1,12 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: MultiPlanerWeb/Dockerfile
+    image: multiplaner-web:latest
+    container_name: multiplaner-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-8081}:8080"
+    environment:
+      - API_BASE_URL=${API_BASE_URL:?Set API_BASE_URL in .env.web}
