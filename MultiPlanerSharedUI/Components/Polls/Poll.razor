@@ -21,7 +21,7 @@
             <label class="poll-option @(_selected.Contains(o.Id) ? "selected" : "")"
                    style="@(ShowResults ? $"--poll-color:#{o.Color}" : "")">
                 <span class="poll-option-bar" style="width:@(pct)%"></span>
-                @if (Data.Permissions.CanVote) {
+                @if (Data.Permissions.CanVote && !ReadOnly) {
                     @if (Data.AllowMultiple) {
                         <input type="checkbox" checked="@_selected.Contains(o.Id)" disabled="@_busy"
                                @onchange="e => Toggle(o.Id, e.Value is true)"/>

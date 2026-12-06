@@ -9,6 +9,13 @@
 <MultiPlanerSharedUI.Components.User.ThemeLoader/>
 @if (IsGuest) {
     <div class="app-layout app-layout-guest">
+        <nav id="primary-navigation" class="sidebar @(_menuOpen ? "is-open" : "")" aria-label="Main navigation"
+             @onkeydown="HandleMenuKeyDown">
+            <button type="button" class="mobile-nav-close" aria-label="Close navigation"
+                    @ref="_closeButton" @onclick="CloseMenu">×
+            </button>
+            <NavMenuGuest OnNavigate="CloseMenu"/>
+        </nav>
         <main class="main-content">@ChildContent</main>
     </div>
 }

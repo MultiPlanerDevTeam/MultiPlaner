@@ -46,11 +46,12 @@
                 <img src="_content/MultiPlanerSharedUI/images/settings.svg" alt="" class="action-button-img">
             </button>
         }
-        <button type="button" class="action-button" aria-label="Notifications" @onclick="OnNotifications">
-            <img src="_content/MultiPlanerSharedUI/images/@(NotificationsState ? "bell.svg" : "bell-off.svg")"
-                 alt="" class="action-button-img bell-btn">
-        </button>
-
+        @if (!ReadOnly) {
+            <button type="button" class="action-button" aria-label="Notifications" @onclick="OnNotifications">
+                <img src="_content/MultiPlanerSharedUI/images/@(NotificationsState ? "bell.svg" : "bell-off.svg")"
+                     alt="" class="action-button-img bell-btn">
+            </button>
+        }
         @if (_toast is not null) {
             <div class="header-toast @(_toastError ? "error" : "")" role="status">@_toast</div>
         }
