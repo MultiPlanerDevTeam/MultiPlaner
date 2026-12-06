@@ -537,8 +537,7 @@ public sealed class EventService(
         ev.RecurrenceUntil = request.Until;
     }
 
-    private static async Task<Dictionary<int, int[]>> LoadParticipantsMapAsync(
-        AppDbContext context, int[] eventIds, CancellationToken ct)
+    private async Task<Dictionary<int, int[]>> LoadParticipantsMapAsync(int[] eventIds, CancellationToken ct)
     {
         if (eventIds.Length == 0)
         {
