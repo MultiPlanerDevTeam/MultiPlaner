@@ -325,15 +325,25 @@ input[type="password"]::-ms-reveal {
 
 .home-box-notloggedin,
 .about-box {
-    min-width: 160px;
     display: flex;
     flex-direction: column;
     align-items: center;
     border-radius: 15px;
     background-color: var(--surface);
-    margin-top: 10vh;
+    margin-top: 70px;
     color: var(--surface-text);
+    width: 40vw;
+    height: 540px;
+    min-height: 400px;
+    min-width: 160px;
+    justify-content: center;
+    padding: 0 2rem 2rem 2rem;
 }
+.logo-for-light-bg { display: var(--logo-light-display, block); }
+.logo-for-dark-bg  { display: var(--logo-dark-display, none); }
+
+.theme-dark .logo-for-dark-bg  { display: block; }
+.theme-dark .logo-for-light-bg { display: none; }
 
 .home-box-notloggedin {
     width: 30vw;
@@ -344,13 +354,6 @@ input[type="password"]::-ms-reveal {
     gap: 1.5rem;
 }
 
-.about-box {
-    width: 40vw;
-    height: 65vh;
-    min-height: 400px;
-    justify-content: center;
-    padding: 0 2rem 2rem 2rem;
-}
 
 .logo-large,
 .logo-about {
@@ -361,7 +364,6 @@ input[type="password"]::-ms-reveal {
 }
 
 .logo-img-about {
-    display: block;
     width: 100%;
     max-width: 32rem;
     height: auto;
