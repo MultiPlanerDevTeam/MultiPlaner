@@ -95,7 +95,7 @@ public sealed class RealtimeService : IAsyncDisposable
                 return;
             }
 
-            var baseUri = _serverAddress.CurrentBaseUri ?? _http.BaseAddress
+            var baseUri = _serverAddress.CurrentBaseUri
                 ?? throw new InvalidOperationException("Server address is not configured.");
             var hubUri = new Uri(baseUri, "hubs/multiplaner");
 
