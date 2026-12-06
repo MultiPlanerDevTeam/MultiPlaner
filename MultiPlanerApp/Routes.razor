@@ -7,14 +7,14 @@
             AdditionalAssemblies="new[] { typeof(Login).Assembly }">
         <Found Context="routeData">
             <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
-                <NotAuthorized>
-                    <RedirectTo Url="/login"/>
+                <NotAuthorized Context="auth">
+                    @if (auth.User.Identity?.IsAuthenticated == true) {
+                        <GuestHome/>
+                    } else {
+                        <RedirectTo Url="/login"/>
+                    }
                 </NotAuthorized>
-                <Authorizing>
-                    <div class="loading-spinner">
-                        <div class="spinner"></div>
-                    </div>
-                </Authorizing>
+                <Authorizing>...</Authorizing>
             </AuthorizeRouteView>
         </Found>
     </Router>

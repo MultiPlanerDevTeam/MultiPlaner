@@ -14,21 +14,24 @@
                 Events @(SelectedDate.HasValue ? SelectedDate.Value.ToString("dd.MM.yyyy") : DateTime.Today.ToString("dd.MM.yyyy"))
             </div>
             <div class="events-buttons-container">
-                <button class="events-button @(IsAddingEvent ? "active" : "")"
-                        @onclick="OnAddEvent">
-                    <img src="/_content/MultiPlanerSharedUI/images/plus.svg" alt=""
-                         class="plus-icon @(IsAddingEvent ? "plus-icon-active" : "")">
-                    <div class="events-button-name">Add Event</div>
-                </button>
-                <button class="events-button" @onclick="OnOpenPolls">
-                    <img src="/_content/MultiPlanerSharedUI/images/chart-pie.svg" alt=""
-                         class="plus-icon">
-                    <div class="events-button-name">Polls</div>
-                </button>
+                @if (!ReadOnly) {
+                    <button class="events-button @(IsAddingEvent ? "active" : "")"
+                            @onclick="OnAddEvent">
+                        <img src="/_content/MultiPlanerSharedUI/images/plus.svg" alt=""
+                             class="plus-icon @(IsAddingEvent ? "plus-icon-active" : "")">
+                        <div class="events-button-name">Add Event</div>
+                    </button>
+                }
+                    <button class="events-button" @onclick="OnOpenPolls">
+                        <img src="/_content/MultiPlanerSharedUI/images/chart-pie.svg" alt=""
+                             class="plus-icon">
+                        <div class="events-button-name">Polls</div>
+                    </button>
+                
             </div>
         </div>
-        <div class="chat-btn action-button" @onclick="OnOpenChat">
-            <img src="_content/MultiPlanerSharedUI/images/message-square.svg" alt="" class="action-button-img">
+        <div >
+            
         </div>
     </div>
     <div class="events-collapse @(_collapsed ? "collapsed" : "")">
@@ -69,7 +72,8 @@
     [Parameter] public bool IsAddingEvent { get; set; }
     [Parameter] public IReadOnlyList<EventResponse> Events { get; set; } = Array.Empty<EventResponse>();
     [Parameter] public int RoomId { get; set; }
-
+    [Parameter] public bool ReadOnly { get; set; }
+    
     private EventResponse? _selectedEvent;
     private bool _showDetails;
     private IReadOnlyList<EventResponse>? _eventsSeen;

@@ -1,6 +1,6 @@
 @page "/events"
 @layout MainLayout
-@attribute [Authorize]
+@attribute [Authorize(Policy = "RegisteredUser")]
 @implements IDisposable
 @using System.Text.Json
 @using MultiPlanerSharedModels.Contracts.Common
@@ -190,7 +190,6 @@
         var term = _search.Trim();
         var priority = _adv?.Priority ?? "all";
         var time = _adv?.Time ?? "all";
-
         IEnumerable<EventResponse> query = _all;
 
         if (term.Length > 0)

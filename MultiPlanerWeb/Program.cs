@@ -21,7 +21,8 @@ builder.Services.AddScoped(sp =>
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("api"));
 
 // Authorization
-builder.Services.AddAuthorizationCore();
+builder.Services.AddAuthorizationCore(o =>
+    o.AddPolicy("RegisteredUser", p => p.RequireAuthenticatedUser().RequireClaim("kind", "user")));
 builder.Services.AddScoped<ApiAuthStateProvider>();
 builder.Services.AddScoped<AuthenticationStateProvider>(sp =>
     sp.GetRequiredService<ApiAuthStateProvider>());

@@ -7,41 +7,68 @@
 @implements IDisposable
 
 <MultiPlanerSharedUI.Components.User.ThemeLoader/>
-<div class="app-layout">
-    <header class="mobile-nav-bar">
-        <button type="button" class="mobile-nav-toggle" aria-label="Open navigation"
-                aria-controls="primary-navigation" aria-expanded="@_menuOpen"
-                @ref="_menuToggle" @onclick="OpenMenu">
-            <img src="_content/MultiPlanerSharedUI/images/menu.svg" alt=""/>
-        </button>
-        <img class="mobile-nav-banner" src="_content/MultiPlanerSharedUI/images/banner-light.svg" alt="MultiPlaner"/>
-    </header>
+@if (IsGuest) {
+    <div class="app-layout app-layout-guest">
+        <header class="mobile-nav-bar">
+            <button type="button" class="mobile-nav-toggle" aria-label="Open navigation"
+                    aria-controls="primary-navigation" aria-expanded="@_menuOpen"
+                    @ref="_menuToggle" @onclick="OpenMenu">
+                <img src="_content/MultiPlanerSharedUI/images/menu.svg" alt=""/>
+            </button>
+            <img class="mobile-nav-banner" src="_content/MultiPlanerSharedUI/images/banner-light.svg" alt="MultiPlaner"/>
+        </header>
 
-    <button type="button" class="nav-backdrop @(_menuOpen ? "is-visible" : "")"
-            aria-label="Close navigation" tabindex="-1" @onclick="CloseMenu"></button>
+        <button type="button" class="nav-backdrop @(_menuOpen ? "is-visible" : "")"
+                aria-label="Close navigation" tabindex="-1" @onclick="CloseMenu"></button>
+        
+        <nav id="primary-navigation" class="sidebar @(_menuOpen ? "is-open" : "")" aria-label="Main navigation"
+             @onkeydown="HandleMenuKeyDown">
+            <button type="button" class="mobile-nav-close" aria-label="Close navigation"
+                    @ref="_closeButton" @onclick="CloseMenu">×
+            </button>
+            <NavMenuGuest OnNavigate="CloseMenu"/>
+        </nav>
+        <main class="main-content">@ChildContent</main>
+    </div>
+}
+else {
+    <div class="app-layout">
+        <header class="mobile-nav-bar">
+            <button type="button" class="mobile-nav-toggle" aria-label="Open navigation"
+                    aria-controls="primary-navigation" aria-expanded="@_menuOpen"
+                    @ref="_menuToggle" @onclick="OpenMenu">
+                <img src="_content/MultiPlanerSharedUI/images/menu.svg" alt=""/>
+            </button>
+            <img class="mobile-nav-banner" src="_content/MultiPlanerSharedUI/images/banner-light.svg" alt="MultiPlaner"/>
+        </header>
 
-    <nav id="primary-navigation" class="sidebar @(_menuOpen ? "is-open" : "")" aria-label="Main navigation"
-         @onkeydown="HandleMenuKeyDown">
-        <button type="button" class="mobile-nav-close" aria-label="Close navigation"
-                @ref="_closeButton" @onclick="CloseMenu">×
-        </button>
-        @if (IsAuthenticated) {
-            <NavMenu OnNavigate="CloseMenu" OnOpenSettings="OpenSettings" OnOpenNotifications="OpenNotifications"/>
-        }
-        else {
-            <NavMenuNotLoggedIn OnNavigate="CloseMenu"/>
-        }
-    </nav>
+        <button type="button" class="nav-backdrop @(_menuOpen ? "is-visible" : "")"
+                aria-label="Close navigation" tabindex="-1" @onclick="CloseMenu"></button>
 
-    <main class="main-content" inert="@(_menuOpen ? string.Empty : null)">
-        @ChildContent
-    </main>
-</div>
+        <nav id="primary-navigation" class="sidebar @(_menuOpen ? "is-open" : "")" aria-label="Main navigation"
+             @onkeydown="HandleMenuKeyDown">
+            <button type="button" class="mobile-nav-close" aria-label="Close navigation"
+                    @ref="_closeButton" @onclick="CloseMenu">×
+            </button>
+            @if (IsAuthenticated) {
+                <NavMenu OnNavigate="CloseMenu" OnOpenSettings="OpenSettings" OnOpenNotifications="OpenNotifications"/>
+            }
+            else {
+                <NavMenuNotLoggedIn OnNavigate="CloseMenu"/>
+            }
+        </nav>
 
-<MultiPlanerSharedUI.Components.User.UserSettingsPopup IsVisible="_settingsOpen" OnClose="() => _settingsOpen = false"/>
-<NotificationCenterPopup IsVisible="_notificationsOpen" OnClose="() => _notificationsOpen = false"/>
+        <main class="main-content" inert="@(_menuOpen ? string.Empty : null)">
+            @ChildContent
+        </main>
+    </div>
+
+    <MultiPlanerSharedUI.Components.User.UserSettingsPopup IsVisible="_settingsOpen" OnClose="() => _settingsOpen = false"/>
+    <NotificationCenterPopup IsVisible="_notificationsOpen" OnClose="() => _notificationsOpen = false"/>
+}
 
 @code {
+    [Parameter] public bool IsGuest { get; set; }
     private bool _settingsOpen;
     private bool _notificationsOpen;
     private bool _realtimeStarted;

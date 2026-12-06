@@ -1,0 +1,13 @@
+﻿@inject ApiClient Api
+@inject NavigationManager Nav
+@using MultiPlanerSharedModels.Contracts.Rooms
+
+<LoadingSpinner/>
+
+@code {
+    protected override async Task OnInitializedAsync() {
+        var rooms = await Api.GetAsync<List<RoomResponse>>("api/rooms?status=all");
+        var room = rooms?.FirstOrDefault();
+        Nav.NavigateTo(room is null ? "/login" : $"/calendar/{room.Id}", replace: true);
+    }
+}

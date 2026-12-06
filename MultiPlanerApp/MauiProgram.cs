@@ -38,7 +38,8 @@ public static class MauiProgram
             CreateApiHttpClient(cookies, sp.GetRequiredService<IConfiguration>()));
 
         // Autoryzacja
-        builder.Services.AddAuthorizationCore();
+        builder.Services.AddAuthorizationCore(o =>
+            o.AddPolicy("RegisteredUser", p => p.RequireAuthenticatedUser().RequireClaim("kind", "user")));
         builder.Services.AddSingleton<ApiAuthStateProvider>();
         builder.Services.AddSingleton<AuthenticationStateProvider>(sp =>
             sp.GetRequiredService<ApiAuthStateProvider>());

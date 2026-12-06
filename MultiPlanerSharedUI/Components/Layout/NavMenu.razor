@@ -30,7 +30,7 @@
         @if (_isRegisteredUser) {
             <button type="button" class="nav-item" @onclick="OpenNotificationsPopup">
                 <img src="_content/MultiPlanerSharedUI/images/bell.svg" alt="" class="nav-item-img">
-                <div class="nav-text">Notifications</div>
+                <div class="nav-text">Alerts</div>
                 @if (Notifications.UnreadCount > 0) {
                     <span class="notif-badge" aria-label="@($"{Notifications.UnreadCount} unread notifications")">
                         @(Notifications.UnreadCount > 99 ? "99+" : Notifications.UnreadCount.ToString())

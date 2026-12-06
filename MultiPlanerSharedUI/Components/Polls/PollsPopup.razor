@@ -21,7 +21,8 @@
 
             <Poll Data="open" Room="Room" TimeZoneId="@Room.TimeZoneId"
                   OnChanged="HandleChanged" OnDeleted="HandleDeleted"
-                  OnEdit="StartEdit" OnReload="LoadAsync"/>
+                  OnEdit="StartEdit" OnReload="LoadAsync"
+                  ReadOnly="ReadOnly"/>
         }
         else {
             <div class="polls-header">
@@ -31,7 +32,7 @@
                     <option value="all">All</option>
                 </select>
 
-                @if (Active) {
+                @if (Active && !ReadOnly) {
                     <button type="button" class="events-button" @onclick="StartAdd">
                         <img src="_content/MultiPlanerSharedUI/images/plus.svg" alt="" class="plus-icon">
                         <span class="polls-header-add-text">Add poll</span>
@@ -57,7 +58,8 @@
     [Parameter] public bool IsVisible { get; set; }
     [Parameter] [EditorRequired] public RoomResponse Room { get; set; } = default!;
     [Parameter] public EventCallback OnClose { get; set; }
-
+    [Parameter] public bool ReadOnly { get; set; }
+    
     private List<PollResponse> _polls = new();
     private PollResponse? _editing;
     private string _status = "open";

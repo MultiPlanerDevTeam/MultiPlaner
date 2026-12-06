@@ -8,13 +8,12 @@
 @using MultiPlanerSharedUI.Components.Dashboard
 @using MultiPlanerSharedUI.Components.Events
 @using MultiPlanerSharedUI.Components.Rooms
-@attribute [Authorize]
 @implements IDisposable
 @inject ApiClient Api
 @inject NavigationManager Nav
 @inject RealtimeService Realtime
 @layout MainLayout
-@attribute [Authorize]
+@attribute [Authorize(Policy = "RegisteredUser")]
 
 
 <div class="main-content-dashboard">
@@ -40,7 +39,7 @@
                                   OnConflict="LoadRecentAsync"
                                   OnFavouriteChanged="LoadRecentAsync"
                                   OnChanged="LoadRecentAsync"
-                                  IsDashboard="true"/>
+                                  IsDashboard=true/>
                         }
                     </div>
                 }
@@ -59,8 +58,8 @@
                     <h3>Ongoing events</h3>
                     <EventsList Events="_ongoing" EmptyText="Nothing is happening right now."
                                 OnOpen="OpenDetails" OnOpenCalendar="OpenCalendar" DashboarEvents=true/>
-                    @if (_ongoingTotal > Take) {
-                        <a class="dashboard-more" href="/events">+@(_ongoingTotal - Take) more</a>
+                    @if (_ongoingTotal > TakeOngoing) {
+                        <a class="dashboard-more" href="/events">+@(_ongoingTotal - TakeOngoing) more</a>
                     }
                 </section>
 
@@ -68,8 +67,8 @@
                     <h3>Upcoming events</h3>
                     <EventsList Events="_upcoming" EmptyText="No upcoming events."
                                 OnOpen="OpenDetails" OnOpenCalendar="OpenCalendar" DashboarEvents="true"/>
-                    @if (_upcomingTotal > Take) {
-                        <a class="dashboard-more" href="/events">+@(_upcomingTotal - Take) more</a>
+                    @if (_upcomingTotal > TakeUpcoming) {
+                        <a class="dashboard-more" href="/events">+@(_upcomingTotal - TakeUpcoming) more</a>
                     }
                 </section>
                 <section class="dashboard-clock">
@@ -86,7 +85,8 @@
               />
 
 @code {
-    private const int Take = 4;
+    private const int TakeUpcoming = 4;
+    private const int TakeOngoing = 2;
     private const int WindowDays = 60;
     private const int RecentCount = 4;
     
@@ -94,7 +94,8 @@
     [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
 
     private string? _username;
-    private List<EventResponse> _ongoing = new(), _upcoming = new();
+    private IReadOnlyList<EventResponse> _ongoing = Array.Empty<EventResponse>();
+    private IReadOnlyList<EventResponse> _upcoming =  Array.Empty<EventResponse>();
     private int _ongoingTotal, _upcomingTotal;
     private bool _loadingLeft = true, _loadingRight = true, _showDetails;
     private string? _error;
@@ -150,15 +151,26 @@
 
             var items = result?.Items ?? Array.Empty<EventResponse>();
 
-            var ongoing = items.Where(e => e.StartsAtUtc <= now && e.EndsAtUtc > now)
-                .OrderBy(e => e.EndsAtUtc).ThenBy(e => e.Id).ToList();
-            var upcoming = items.Where(e => e.StartsAtUtc > now)
-                .OrderBy(e => e.StartsAtUtc).ThenBy(e => e.Id).ToList();
+            var ongoing = items
+                .Where(e => e.StartsAtUtc <= now && e.EndsAtUtc > now)
+                .OrderBy(e => e.StartsAtUtc)                 // w serii zostaje najwcześniejsze wystąpienie
+                .GroupBy(e => e.Id)
+                .Select(g => g.First())
+                .OrderBy(e => e.EndsAtUtc).ThenBy(e => e.Id)
+                .ToList();
+
+            var upcoming = items
+                .Where(e => e.StartsAtUtc > now)
+                .OrderBy(e => e.StartsAtUtc)
+                .GroupBy(e => e.Id)
+                .Select(g => g.First())
+                .OrderBy(e => e.StartsAtUtc).ThenBy(e => e.Id)
+                .ToList();
 
             _ongoingTotal = ongoing.Count;
             _upcomingTotal = upcoming.Count;
-            _ongoing = ongoing.Take(Take).ToList();
-            _upcoming = upcoming.Take(Take).ToList();
+            _ongoing = ongoing.Take(TakeOngoing).ToList();
+            _upcoming = upcoming.Take(TakeUpcoming).ToList();
         }
         catch (OperationCanceledException) {
         }

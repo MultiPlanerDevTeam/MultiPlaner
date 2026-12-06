@@ -38,6 +38,7 @@
     display: flex;
     flex-direction: row;
     justify-content: center;
+    gap: 5vw;
 }
 
 .dashboard-left {
@@ -78,18 +79,16 @@
 }
 
 .rooms-container-dashboard {
-    display: flex;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
     gap: 1rem;
     align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    height: 100%;
+    justify-items: center;
     width: 100%;
 }
 
 .rooms-container-dashboard .room {
-    width: 45%;
+    width: 95%;
     max-width: 30rem;
 }
 
@@ -102,34 +101,41 @@
         flex-direction: column;
         gap: 0.1rem;
     }
-
-    .rooms-container-dashboard { flex-direction: row; }
+    .dashboard-events{
+        
+    }
+    .dashboard-events > :nth-child(n + 3) { display: none; }
 }
 
 @media (max-width: 880px) {
-    .dashboard-events { grid-template-columns: 1fr; }
+    .dashboard-events { 
+        display: flex;
+        
+    }
 
     .dashboard-content {
         flex-direction: column;
         width: 100%;
+        gap: 0;
     }
 
     .dashboard-left,
     .dashboard-right { width: 100%; }
-
+        
     .rooms-container-dashboard .room {
         width: 70%;
         max-width: 20rem;
     }
-}
-
-@media (max-width: 769px) {
-    .rooms-container-dashboard { flex-direction: column; }
-
-    .rooms-container-dashboard .room {
-        width: 70%;
-        max-width: none;
+    .dashboard-clock{
+        order: 1;
     }
-
-    .rooms-container-dashboard > :nth-child(n + 2) { display: none; }
+    .dashboard-ongoing-events{
+        order: 2;
+    }
+    .dashboard-upcoming-events{
+        order: 3;
+        padding-bottom: 2rem;;
+    }
 }
+
+
