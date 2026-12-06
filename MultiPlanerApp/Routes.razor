@@ -1,4 +1,7 @@
 ﻿@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Maui.ApplicationModel
+@using Microsoft.Maui.Controls
+@using MultiPlanerSharedUI.Components.Auth
 @using MultiPlanerSharedUI.Components.Layout
 @using MultiPlanerSharedUI.Pages
 
@@ -18,4 +21,15 @@
             </AuthorizeRouteView>
         </Found>
     </Router>
+    <ServerSetupPopup OnDismiss="QuitApp"/>
 </CascadingAuthenticationState>
+
+@code {
+    private static void QuitApp()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            Application.Current?.Quit();
+        });
+    }
+}
