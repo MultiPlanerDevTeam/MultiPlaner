@@ -43,6 +43,7 @@ services:
       - DataProtection__KeysPath=/app/keys
       - DataProtection__CertificatePath=/app/certs/dataprotection.pfx
       - DataProtection__CertificatePassword=${DATA_PROTECTION_CERT_PASSWORD:?Set DATA_PROTECTION_CERT_PASSWORD in .env.api}
+      - DataProtection__AutoGenerateCertificate=true
       - Storage__AvatarRoot=/app/data/avatars
       - Storage__CoverRoot=/app/data/room-covers
       - Cors__AllowedOrigins__0=${CORS_ALLOWED_ORIGIN:?Set CORS_ALLOWED_ORIGIN in .env.api}
@@ -57,7 +58,7 @@ services:
     volumes:
       - multiplaner_api_data:/app/data
       - multiplaner_api_keys:/app/keys
-      - ./deploy/certs/dataprotection.pfx:/app/certs/dataprotection.pfx:ro
+      - multiplaner_api_certs:/app/certs
     networks:
       - multiplaner_api_net
 
@@ -65,6 +66,7 @@ volumes:
   multiplaner_sql_data:
   multiplaner_api_data:
   multiplaner_api_keys:
+  multiplaner_api_certs:
 
 networks:
   multiplaner_api_net:

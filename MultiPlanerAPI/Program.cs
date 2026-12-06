@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -60,6 +61,11 @@ var certPath = builder.Configuration["DataProtection:CertificatePath"];
 if (!string.IsNullOrWhiteSpace(certPath))
 {
     var certPassword = builder.Configuration["DataProtection:CertificatePassword"];
+    if (!File.Exists(certPath) && builder.Configuration.GetValue<bool>("DataProtection:AutoGenerateCertificate"))
+    {
+        EnsureSelfSignedPkcs12Cert(certPath, certPassword);
+    }
+
     dataProtection.ProtectKeysWithCertificate(LoadPrivateKeyCert(certPath, certPassword, dpCertificates));
 
     var extraPaths = builder.Configuration.GetSection("DataProtection:DecryptionCertificatePaths").Get<string[]>() ??
@@ -229,6 +235,62 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapControllers();
 app.MapHub<MultiPlanerHub>("/hubs/multiplaner");
 app.Run();
+
+static void EnsureSelfSignedPkcs12Cert(string path, string? password)
+{
+    if (string.IsNullOrWhiteSpace(password))
+    {
+        throw new InvalidOperationException(
+            "Configure DataProtection:CertificatePassword when DataProtection:AutoGenerateCertificate is enabled.");
+    }
+
+    var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+    if (!string.IsNullOrEmpty(directory))
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(directory);
+        }
+        else if (!Directory.Exists(directory))
+        {
+            Directory.CreateDirectory(directory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    using var rsa = RSA.Create(4096);
+    var request = new CertificateRequest(
+        "CN=MultiPlanerAPI-DataProtection",
+        rsa,
+        HashAlgorithmName.SHA256,
+        RSASignaturePadding.Pkcs1);
+    var now = DateTimeOffset.UtcNow;
+    using var cert = request.CreateSelfSigned(now.AddMinutes(-5), now.AddYears(10));
+    var pfxBytes = cert.Export(X509ContentType.Pkcs12, password);
+
+    var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+    try
+    {
+        File.WriteAllBytes(tempPath, pfxBytes);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(tempPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        File.Move(tempPath, path, overwrite: false);
+    }
+    catch (IOException) when (File.Exists(path))
+    {
+        // Another instance created the certificate concurrently.
+    }
+    finally
+    {
+        if (File.Exists(tempPath))
+        {
+            File.Delete(tempPath);
+        }
+    }
+}
 
 static X509Certificate2 LoadPrivateKeyCert(string path, string? password, List<X509Certificate2> tracked)
 {
