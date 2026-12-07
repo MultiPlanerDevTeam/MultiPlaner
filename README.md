@@ -117,6 +117,65 @@ uniknąć blokady `certutil`. Jawnie ustawiona wartość ma pierwszeństwo.
 Nie ustawiaj tego obejścia globalnie ani przy `dotnet dev-certs https --trust`/`--clean`.
 HTTPS i weryfikacja certyfikatu przez przeglądarkę pozostają aktywne.
 
+## Uruchomienie całości w Dockerze (API + Web + Proxy + ngrok)
+
+1. Skopiuj pliki `.env`:
+
+   Linux / macOS:
+
+   ```bash
+   cp .env.api.example .env.api
+   cp .env.web.example .env.web
+   ```
+
+   Windows (PowerShell):
+
+   ```powershell
+   Copy-Item .env.api.example .env.api
+   Copy-Item .env.web.example .env.web
+   ```
+
+   > Na Windows w **Docker Desktop** włącz **Settings → Resources → Network → Enable host networking**, aby `docker-compose.proxy.yml` (`network_mode: host`) udostępniał port `8888` na hoście.
+
+2. W osobnym terminalu uruchom tunel `ngrok` na porcie `8888`:
+
+   ```bash
+   ngrok http 8888
+   ```
+
+3. Uzupełnij `.env.api` (hasła oraz adres z `ngrok`, bez końcowego `/`):
+
+   ```env
+   SA_PASSWORD=TwojeSilneHaslo!123
+   DATA_PROTECTION_CERT_PASSWORD=TwojeHasloDoCertyfikatu!123
+   PUBLIC_WEB_BASE_URL=https://xxxx.ngrok-free.app
+   CORS_ALLOWED_ORIGIN=https://xxxx.ngrok-free.app
+   ```
+
+4. Uzupełnij `.env.web` (ten sam adres z `ngrok`, z końcowym `/`):
+
+   ```env
+   API_BASE_URL=https://xxxx.ngrok-free.app/
+   ```
+
+5. Uruchom kontenery (SQL Server + API, Web oraz Nginx proxy na porcie `8888`):
+
+   ```bash
+   docker compose --env-file .env.api -f docker-compose.api.yml up -d --build
+   docker compose --env-file .env.web -f docker-compose.web.yml up -d --build
+   docker compose -f docker-compose.proxy.yml up -d
+   ```
+
+6. Otwórz w przeglądarce `https://xxxx.ngrok-free.app` i kliknij **Visit Site** na ekranie ostrzegawczym `ngrok`.
+
+Zatrzymanie całości:
+
+```bash
+docker compose -f docker-compose.proxy.yml down
+docker compose --env-file .env.web -f docker-compose.web.yml down
+docker compose --env-file .env.api -f docker-compose.api.yml down
+```
+
 Git Workflow
 
 1.  Tworzenie gałęzi zadania: git checkout -b feature/nazwa-zadania
