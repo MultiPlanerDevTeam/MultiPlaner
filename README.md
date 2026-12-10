@@ -143,14 +143,21 @@ HTTPS i weryfikacja certyfikatu przez przeglądarkę pozostają aktywne.
    ngrok http 8888
    ```
 
-3. Uzupełnij `.env.api` (hasła oraz adres z `ngrok`, bez końcowego `/`):
+3. Uzupełnij `.env.api` (hasła, adres z `ngrok` bez końcowego `/` oraz opcjonalnie klucze VAPID dla powiadomień Web Push w przeglądarce):
 
    ```env
    SA_PASSWORD=TwojeSilneHaslo!123
    DATA_PROTECTION_CERT_PASSWORD=TwojeHasloDoCertyfikatu!123
    PUBLIC_WEB_BASE_URL=https://xxxx.ngrok-free.app
    CORS_ALLOWED_ORIGIN=https://xxxx.ngrok-free.app
+
+   # Web Push (opcjonalnie, wygeneruj np. przez: npx web-push generate-vapid-keys)
+   VAPID_SUBJECT=mailto:admin@example.com
+   VAPID_PUBLIC_KEY=...
+   VAPID_PRIVATE_KEY=...
    ```
+
+   > Jeśli zmieniasz `SA_PASSWORD` po wcześniejszym uruchomieniu kontenera SQL Servera na czystej bazie, usuń stary wolumen przez `docker compose --env-file .env.api -f docker-compose.api.yml down -v` przed ponownym startem.
 
 4. Uzupełnij `.env.web` (ten sam adres z `ngrok`, z końcowym `/`):
 
@@ -167,6 +174,7 @@ HTTPS i weryfikacja certyfikatu przez przeglądarkę pozostają aktywne.
    ```
 
 6. Otwórz w przeglądarce `https://xxxx.ngrok-free.app` i kliknij **Visit Site** na ekranie ostrzegawczym `ngrok`.
+   - Aby działały powiadomienia przeglądarkowe (Web Push), użyj zwykłego okna przeglądarki (nie Incognito/InPrivate) i zezwól stronie na wyświetlanie powiadomień przed ich włączeniem w ustawieniach.
 
 Zatrzymanie całości:
 
